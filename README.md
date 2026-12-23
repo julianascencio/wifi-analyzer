@@ -22,18 +22,24 @@ summary linking each AP to its map. It models one router and three extenders onl
 as illustrative signal sources. It is not a measurement of any actual property.
 No network connection, router credentials or hardware is needed for the demo.
 
-## Android companion included
+## Android app
 
-[`apps/android`](apps/android/README.md) is a native Android 8+ survey collector.
-Enter floor/zone and local X/Y coordinates, record a fresh scan, then export CSV.
-The app keeps observations locally between launches. It has no Internet permission,
-stores no SSID names, and uses salted AP pseudonyms. Review exports before sharing:
-positions and pseudonyms remain potentially sensitive.
+[Wi-Fi Analyzer](apps/android/README.md) runs on Android 8+. Use **Compare stops**
+to check a fiber modem, a Wavlink repeater and one or more apartment extenders.
+Stand beside each device, confirm the phone has switched access points, select
+the stop and tap **Test**. The app compares real HTTPS downloads separately
+from the phone's Wi-Fi link rate and received signal. Its suggested path is a
+manual assumption. It cannot see the repeater's upstream connection.
 
-The `Android` CI job builds a debug APK artifact and runs lint and JVM tests.
-Physical-phone acceptance checks are documented; hardware behavior is not verified
-by those checks. No Play Store release is claimed. iOS and automatic positioning
-are not implemented.
+* Speed tests use up to 20.254 MB of requested payload per run via Cloudflare
+  (three runs by default). Cloudflare sees your public IP. Results stay local
+  unless exported. No SSID, raw BSSID or position is sent with requests.
+* **Signal survey** opens the offline X/Y collector. It keeps its original
+  `wifi-survey.csv` format for the Python report. The speed test exports a
+  separate `wifi-path.csv`. Review both before sharing.
+* The Android CI job runs lint and JVM tests and builds a debug APK. See the
+  [phone guide](docs/mobile.rst) for installation, the test method and physical
+  checks. There is no Play Store or iOS release.
 
 ## What it does / limits
 
@@ -41,7 +47,7 @@ are not implemented.
 - Summary statistics separated by floor, AP, frequency and measured/synthetic evidence.
 - Sample maps with bounded inverse-distance interpolation; repeated positions use median RSSI.
 - Two offline runnable gallery examples, CLI and a documented Python API.
-- Android user-triggered scans with permission, throttling, freshness and export handling.
+- Android Wi-Fi download comparisons and optional, user-triggered coverage scans.
 
 RSSI is received power in dBm, **not Mbps, transmit power or backhaul quality**.
 Nearby AP scan results do not prove a device was connected to that AP. No speed,
@@ -54,7 +60,7 @@ Wi-Fi CSI sensing and LiDAR-like reconstruction are separate future research wor
 | Path | Purpose |
 |---|---|
 | `src/wifi_analyzer/` | Survey schema, analytics, mapping, CLI |
-| `apps/android/` | Native survey acquisition and CSV export |
+| `apps/android/` | Native path tests, signal surveys and CSV exports |
 | `examples/` | Runnable, documented gallery cases |
 | `tests/` | Schema, numerical, isolation and CLI regression tests |
 | `docs/` | Methods, limitations, mobile workflow, API and roadmap |

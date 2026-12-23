@@ -102,18 +102,14 @@ public class MainActivity extends Activity {
             return insets;
         });
         TextView heading = new TextView(this);
-        heading.setText("Wi-Fi Survey • ASVA\n\nEnter a position in metres from a fixed origin on your plan. "
-            + "Stay still during each scan. Position is manual; this app does not map rooms automatically.\n\n"
-            + "Precise location permission and system Location are required by Android for Wi-Fi scanning. "
-            + "No GPS is collected. No Internet permission or cloud upload. AP identifiers are salted pseudonyms; "
-            + "SSID names are not stored. CSV still contains sensitive positions.\n");
+        heading.setText(R.string.signal_intro);
         layout.addView(heading);
         floor = field(layout, "Floor / zone", prefs.getString("floor", "ground"), false);
         x = field(layout, "X (metres)", prefs.getString("x", "0"), true);
         y = field(layout, "Y (metres)", prefs.getString("y", "0"), true);
         scan = button(layout, "Record this position", v -> requestScan());
         button(layout, "Export CSV", v -> {
-            if (!survey.exists()) { status.setText("Record a scan first."); return; }
+            if (!survey.exists()) { status.setText(R.string.survey_first); return; }
             Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             save.addCategory(Intent.CATEGORY_OPENABLE);
             save.setType("text/csv");
@@ -125,13 +121,12 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear", (dialog, which) -> {
                 finishScan("Starting a new survey.");
-                if (survey.exists() && !survey.delete()) { status.setText("Could not delete survey."); return; }
+                if (survey.exists() && !survey.delete()) { status.setText(R.string.survey_delete_failed); return; }
                 prefs.edit().putString("salt", UUID.randomUUID().toString()).apply();
-                status.setText("Stored measurements deleted. New AP pseudonyms will be used.");
+                status.setText(R.string.survey_deleted);
             }).show());
         status = new TextView(this);
-        status.setText("Ready. Android normally permits four foreground scans per two minutes. "
-            + "Existing observations survive closing the app.");
+        status.setText(R.string.survey_ready);
         layout.addView(status);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
@@ -167,7 +162,7 @@ public class MainActivity extends Activity {
     private void requestScan() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
-            status.setText("Grant precise location, then tap Record again. System Location must also be enabled.");
+            status.setText(R.string.survey_permissions);
             return;
         }
         try {
@@ -175,12 +170,12 @@ public class MainActivity extends Activity {
             scanY = Double.parseDouble(y.getText().toString());
             scanFloor = floor.getText().toString().trim();
             if (!Double.isFinite(scanX) || !Double.isFinite(scanY) || scanFloor.isEmpty()) throw new NumberFormatException();
-        } catch (NumberFormatException e) { status.setText("Enter a floor and finite X/Y coordinates in metres."); return; }
+        } catch (NumberFormatException e) { status.setText(R.string.survey_coordinates); return; }
         requestedMicros = SystemClock.elapsedRealtimeNanos() / 1000;
         pending = true; scan.setEnabled(false);
         try {
             if (!wifi.startScan()) { finishScan("Scan rejected: enable Wi-Fi/Location or wait for throttling to clear."); return; }
-            status.setText("Scanning. Stay at this position…");
+            status.setText(R.string.survey_scanning);
             handler.postDelayed(timeout, 15000);
         } catch (SecurityException e) { finishScan("Precise location permission and system Location are required."); }
     }
@@ -192,7 +187,7 @@ public class MainActivity extends Activity {
             if (output == null) throw new IOException("No output stream");
             byte[] buffer = new byte[8192]; int n;
             while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
-            status.setText("CSV exported. On your computer run: wifi-analyzer report wifi-survey.csv");
-        } catch (IOException | SecurityException e) { status.setText("Export failed: " + e.getMessage()); }
+            status.setText(R.string.survey_saved);
+        } catch (IOException | SecurityException e) { status.setText(R.string.survey_export_failed); }
     }
 }

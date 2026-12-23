@@ -3,7 +3,7 @@ Roadmap
 
 Implemented foundation
 ---------------------------
-Versioned CSV, native Android foreground survey, offline Python analysis,
+Versioned CSV, Android signal surveys and Wi-Fi-bound HTTPS tests, Python analysis,
 AP-specific maps, synthetic gallery, reproducible checks and optional Pages.
 
 Next: field-validated coverage
@@ -16,7 +16,7 @@ against held-out positions. Add AP selection and maps inside the phone app.
 Next: connection reliability
 ---------------------------------
 Add explicit local-gateway latency/loss and controlled LAN throughput probes.
-Record whether traffic uses Wi-Fi or cellular. Keep RF strength, LAN quality,
+The current Android Internet test requires Wi-Fi. Keep RF strength, LAN quality,
 Internet service quality and extender upstream telemetry as distinct quantities.
 Add supported router connectors only after their actual APIs are identified.
 

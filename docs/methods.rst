@@ -48,6 +48,14 @@ separately; the strongest advertised signal need not deliver the best Internet.
 CSI sensing needs compatible hardware, firmware and a separate validated model;
 this project does not implement human tracking or room reconstruction.
 
+Connected Wi-Fi measurements
+---------------------------------
+The separate :ref:`Android speed test <phone-path>` observes a download over
+the phone's current Wi-Fi network. It does not derive speed from scan RSSI.
+Its point comparisons assume the selected devices are on the intended path.
+The phone cannot identify the physical repeater, read its uplink quality or
+separate radio contention from an Internet bottleneck.
+
 Sources
 ------------
 * `Android ScanResult reference <https://developer.android.com/reference/android/net/wifi/ScanResult>`_
@@ -61,7 +69,7 @@ Validation status
 ----------------------
 Automated tests check schema rejection, CSV interoperability, group isolation,
 exact-position and symmetric IDW cases, duplicate handling, unknown regions and
-end-to-end CLI behavior. Android CI compiles the app and checks lint/serialization.
+end-to-end CLI behavior. Android CI compiles the app and runs lint and tests for serialization, comparison rules and simulated transfers.
 No on-site measurements, RF calibration or physical-phone acceptance results
 are supplied in this initial version. AI assisted development; inspect evidence
 and validate on your own hardware before relying on conclusions.
