@@ -31,7 +31,7 @@ final class PathView {
     private final ScrollView scroll;
     private final LinearLayout stops;
     private final TextView label, download, last, live, metrics, advice, status, warning;
-    private final Button test, survey, add, save, reset, settings, map, devices;
+    private final Button test, survey, add, save, reset, settings, map, devices, person;
     private final ProgressBar busy;
     private final CheckBox triple;
 
@@ -68,6 +68,11 @@ final class PathView {
         }
         ((LinearLayout.LayoutParams) devices.getLayoutParams()).setMarginStart(dp(10));
         spacing(tools, 8);
+        person = button(page, "Person view  ·  Camera + depth", v -> owner.openPerson());
+        person.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        person.setBackground(ripple(PALE, 14, 0xffb3decc));
+        person.setTextSize(15);
+        spacing(person, 8);
 
         LinearLayout hero = column();
         page.addView(hero);
@@ -165,13 +170,14 @@ final class PathView {
         scroll.setKeepScreenOn(running);
         survey.setEnabled(!running);
         devices.setEnabled(!running);
+        person.setEnabled(!running);
         map.setEnabled(!running);
         triple.setEnabled(!running);
         add.setEnabled(!running && readable);
         save.setEnabled(!running && !history.isEmpty());
         reset.setEnabled(!running);
         settings.setEnabled(!running);
-        for (View control : new View[]{save, reset, settings, add, survey, triple, devices, map}) {
+        for (View control : new View[]{save, reset, settings, add, survey, triple, devices, map, person}) {
             control.setAlpha(control.isEnabled() ? 1f : 0.45f);
         }
         test.setEnabled(readable);

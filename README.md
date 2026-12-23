@@ -41,6 +41,11 @@ manual assumption. It cannot see the repeater's upstream connection.
   coverage when readings support it. Mark points manually or choose **Scan
   room** on a compatible ARCore phone to see camera geometry and Wi-Fi
   readings together in 3D. Export a selected layer as CSV or PLY.
+* **Person view** opens a simulated example without using the camera.
+  Start the rear camera with permission to see one visible person's pose.
+  Where ARCore depth supports an estimate, a gold dot shows their position
+  relative to the phone. This view cannot see through walls. It does not
+  use Wi-Fi sensing or save images, poses or locations.
 * **Signal survey** opens the offline X/Y collector. It keeps its original
   `wifi-survey.csv` format for the Python report. The speed test exports a
   separate `wifi-path.csv`. Review both before sharing.

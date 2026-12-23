@@ -193,6 +193,50 @@ timestamps may identify private spaces. Google Play Services for AR has its
 own data practices and may need an installation or update. Camera tracking
 is optional. Manual mapping works without it.
 
+Person view
+----------------
+
+**Try the example.** Tap **Person view** on the main screen. The
+**SIMULATED** loop projects an invented moving figure, floor and walls.
+It runs through the same depth checks and floor projection as live results.
+Use **Pause demo** to inspect the two views. The pose and depth inputs are
+synthetic. This example tests rendering and geometry without accessing
+the camera or running the pose detector.
+
+**Start live.** Ask one person for permission, then tap **Start camera**
+and **Start live**. Allow the rear camera and install or update Google
+Play Services for AR if prompted. No location permission is required for
+this view. Use even lighting. Start about 2–3 m away. Face the person
+with the phone level, keeping their face, shoulders and hips in view.
+Move the phone slowly sideways to establish depth. Avoid moving obstacles.
+Use **Depth dots** to switch from the camera picture to a depth rendering.
+Both use the camera. **Show video** switches back.
+
+**Read the map.** The top panel displays a joint overlay. The lower panel
+is a top view centred on the phone and facing forward. The same gold marker
+appears on the torso and the plan when depth supports a position. Distance
+is horizontal range. Ahead and left/right are components in metres. The
+map moves with the phone. It has no connection to saved floor coordinates
+or signal maps. It cannot see around corners or through walls.
+
+**Know the limits.** Only one pose is returned. If two people are visible,
+the selected person can change. Hands, furniture or a wall can contaminate
+depth. Excessive motion, poor texture, occlusion, lighting, distance and
+processing delays can cause missing or inaccurate positions. Dashes mean
+no reliable estimate is available. The pose can still appear without depth.
+Depth dots are camera-derived estimates with no LiDAR precision guarantee.
+Live mode needs a compatible ARCore device. The example remains available
+on other devices. See :ref:`person-method` for the checks.
+
+**Stop and privacy.** Tap **Stop camera** or leave the activity. Leaving
+the foreground ends capture. Returning requires another explicit start.
+The app has no person history, export or identity matching. It does not
+save or upload images, poses or positions from this view. The bundled
+Google ML Kit model runs on the phone. The SDK sends usage and performance
+metrics to Google. ARCore has its own data practices. The Android package
+also includes SDK components for scheduling work. No person detection runs
+in the background.
+
 Physical-device acceptance checklist
 -----------------------------------------
 
@@ -211,6 +255,11 @@ Physical-device acceptance checklist
 * Repeat a measured loop on one radio. Check sparse and inconsistent walks
   suppress direction. Test camera denial, tracking loss, depth availability
   and manual fallback. Compare a known room dimension with the exported PLY.
+* In Person view check that the demo requires no camera permission.
+  Test live mode with one consenting adult at known forward distances
+  and left/right offsets. Compare portrait and landscape, pose-only
+  devices, a person leaving the frame and camera permission denial.
+  Check the marker clears on tracking loss and the camera stops on exit.
 
 Hardware checks are outstanding. JVM tests use simulated data.
 
@@ -225,3 +274,5 @@ References
 * `Android network service discovery <https://developer.android.com/reference/android/net/nsd/NsdManager>`_
 * `ARCore supported devices <https://developers.google.com/ar/devices>`_
 * `Google Play Services for AR data handling <https://support.google.com/ar?p=how-google-play-services-for-ar-handles-your-data>`_
+* `ML Kit terms and metrics <https://developers.google.com/ml-kit/terms>`_
+* `ML Kit Android data disclosures <https://developers.google.com/ml-kit/android-data-disclosure>`_

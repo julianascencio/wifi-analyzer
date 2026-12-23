@@ -16,6 +16,7 @@
         <meta-data android:name="com.google.ar.core" android:value="optional" />
         <activity android:name=".DepthActivity" android:exported="false"
             android:configChanges="orientation|screenSize" />
+        <activity android:name=".PersonActivity" android:exported="false" />
         <activity android:name=".WalkActivity" android:exported="false" />
         <activity android:name=".DevicesActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="false" />

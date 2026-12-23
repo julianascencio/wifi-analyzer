@@ -47,6 +47,24 @@ shows saved assignments with recent speed results. **Uplinks** controls
 whether each apartment connects to the modem, Wavlink or an unknown parent.
 Verify these connections in the equipment settings.
 
+## See one person in the room
+
+Open **Person view** on the home screen. The moving **SIMULATED** example
+needs no camera, Wi-Fi or AR support. The gold marker on the torso matches
+the marker on the plan. **Pause demo** freezes the readings.
+
+With the person's permission select **Start camera → Start live**. Hold
+the rear camera level, 2–3 m from one person. Move the phone slowly sideways
+and keep their shoulders and hips in view. **Depth dots** switches between
+video and a depth rendering while the camera remains on. **Stop camera**
+returns to the example. Leaving live mode clears the observations.
+
+Google ML Kit estimates a pose on device. Supported phones use ARCore
+Depth for distance. Depth can lag or pick up the wall behind someone.
+The top view is relative to the phone, separate from saved maps. There
+is no person identification, tracking through walls or Wi-Fi localization.
+See the [protocol and data handling](../../docs/mobile.rst).
+
 ## Walk a room
 
 Choose **Signal map → Scan room → Continue → Start walk**. Use Google Play

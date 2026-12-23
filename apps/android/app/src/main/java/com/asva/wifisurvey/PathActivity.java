@@ -240,6 +240,7 @@ public final class PathActivity extends Activity {
         render();
     }
 
+    void openPerson() { startActivity(new Intent(this, PersonActivity.class)); }
     void openMap() { startActivity(new Intent(this, WalkActivity.class)); }
     void openDevices() { startActivity(new Intent(this, DevicesActivity.class)); }
     void openSurvey() { startActivity(new Intent(this, MainActivity.class)); }

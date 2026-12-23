@@ -74,6 +74,44 @@ scans require fresh observations with Android observation timestamps.
 The CSV source field distinguishes camera placement, manual connected
 observations and scans. CSV is a 2D projection. PLY preserves relative height.
 
+.. _person-method:
+
+Visible-person position
+-----------------------------
+
+This optional camera mode is separate from the Wi-Fi survey. A synthetic
+eight-second example is available under **Person view** before live capture.
+Its joint coordinates and depth planes are generated. Live capture uses
+the base ML Kit pose detector in streaming mode on a rotated camera image.
+Only one inference runs at a time, at most about 12 requests per second.
+Landmarks are rotated back into the original image, then mapped using that
+AR frame's view and texture transforms. Coordinates outside the visible
+crop are rejected. The pose drawing uses an in-frame likelihood of at least
+0.65. The four torso corners require at least 0.8 each. These scores refer
+to landmark visibility and do not quantify position error.
+
+This view uses ARCore's smoothed automatic depth where supported. Camera
+pixels, gravity direction, calibration and depth are obtained from the same
+AR frame. Depth can derive from earlier observations. A repeated depth
+timestamp is discarded. Each position requires at least 19 distinct depth
+pixels agreeing across a 5 by 5 grid in the central 60% of the torso,
+including at least five central samples. Eligible optical depths are
+0.5–6 m. Tolerance around the median is 7% of the median bounded to
+0.12–0.25 m. The projected shoulder width must be 0.08–0.85 m and the
+projected shoulder-to-hip length 0.12–0.90 m. These screening heuristics
+can still accept a coherent background and reject unusual postures.
+
+The torso centre ray at this median depth is unprojected using texture
+intrinsics. The horizontal position is resolved against camera-forward
+projected onto the gravity plane and its right axis. Near-vertical views
+are rejected. This is a torso estimate relative to the phone at capture
+time. It is not a floor contact point. ML Kit landmark Z and Wi-Fi power
+are never used to infer distance. The display clears stale observations
+after 600 ms and invalidates pending results on tracking loss or display
+rotation. Synthetic tests cover image strides, crop, four rotations,
+projection, missing depth and range checks. They do not establish detector
+accuracy, depth quality or latency on real hardware.
+
 Synthetic 50 m case
 ------------------------
 The four source locations, -38 dBm reference, exponent 2.4 and 12 dB obstacle
@@ -108,6 +146,9 @@ Sources
   describes sensing as a separate use of wireless measurements.
 * `ARCore raw depth <https://developers.google.com/ar/develop/java/depth/raw-depth>`_
   explains confidence, depth coordinates and update rates.
+* `ARCore depth and image coordinates <https://developers.google.com/ar/develop/java/depth/developer-guide>`_
+* `ML Kit pose detection <https://developers.google.com/ml-kit/vision/pose-detection>`_
+* `Android ML Kit input orientation <https://developers.google.com/ml-kit/vision/pose-detection/android>`_
 
 Validation status
 ----------------------

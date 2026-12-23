@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="person_demo">SIMULATED</string>
+    <string name="person_start">Start camera</string>
+    <string name="person_stop">Stop camera</string>
+    <string name="person_pause">Pause demo</string>
+    <string name="person_resume">Resume demo</string>
+    <string name="person_video">Show video</string>
+    <string name="person_depth">Depth dots</string>
+    <string name="person_live">LIVE</string>
+    <string name="person_pose">POSE ONLY</string>
+    <string name="person_intro">Demo with synthetic depth. The gold dot shows the person relative to your phone.</string>
+    <string name="person_notice"><![CDATA[
+        <b>Ask the person for permission first.</b>
+        <p>Point the rear camera at one person in good light. Start about 2–3 m away.
+        Keep their shoulders and hips visible. Move the phone slowly sideways to establish depth.</p>
+        <p>The dot estimates their horizontal position from the phone. Motion or a wall behind them can mislead depth.
+        The app cannot see through walls. If depth is unavailable, you may only see the pose.</p>
+        <p>The camera stays on in both display modes. The app saves no images, poses or locations from this view.
+        Tap Stop camera or leave the screen to end capture.</p>
+        <p>Uses <a href="https://play.google.com/store/apps/details?id=com.google.ar.core">Google Play Services for AR (ARCore)</a>,
+        provided by Google under the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
+        <a href="https://support.google.com/ar?p=how-google-play-services-for-ar-handles-your-data">AR data practices</a>.
+        Google ML Kit processes images on the device and sends usage and performance metrics to Google.
+        <a href="https://developers.google.com/ml-kit/terms">ML Kit terms</a>.</p>
+    ]]></string>
+</resources>
