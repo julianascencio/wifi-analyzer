@@ -7,7 +7,8 @@ Install
 Download the **wifi-survey-debug-apk** artifact from the successful Android
 workflow for your chosen commit. Unzip it and open the APK on an Android 8+
 test phone. This is a development build. Different debug keys can prevent an
-in-place update. Export both datasets before removing an older build.
+in-place update. Export results before removing an older build. Uninstalling
+also deletes saved maps, client assignments and uplinks.
 
 To build it locally, use JDK 17, Android SDK 35 and Gradle 8.11.1 (AGP 8.9.2).
 CI installs Gradle and the repository has no wrapper.
@@ -37,7 +38,7 @@ Find where speed falls
    the same band where possible and a quiet period. Finish within one hour.
 5. The top card shows the last download for the selected stop and a separate
    live radio reading. The rows compare median downloads. **Export CSV** saves
-   every completed run. **Reset tests** clears speed results and AP labels only.
+   every completed run. **Reset tests** removes speed results, added stops and their AP labels.
    Export before changing the layout if you want a separate before/after record.
 
 **Synthetic example.** Suppose three runs give medians of 400 Mbps at the modem,
@@ -88,11 +89,12 @@ completed runs remain saved. No speed is recorded for a failed download.
 Privacy and export
 ----------------------
 
-The app has Internet permission for manual tests. Cloudflare sees normal web
+Speed tests require Internet access. Cloudflare sees normal web
 request metadata including the public IP address. Only requested byte counts
 are passed in the query. Results, location labels, AP identifiers and scan
-data are never uploaded by the app. Speed tests and scans have separate
-random salts. SSIDs and raw BSSIDs are never saved. Exports can still reveal
+data are never uploaded by the app. Speed tests and signal maps share a random salt for matching
+radio labels. Resetting speed tests rotates it. Old maps remain readable, but
+new readings use new identifiers. Offline surveys have a separate salt. SSIDs and raw BSSIDs are never saved. Exports can still reveal
 sensitive times, positions and pseudonyms. Clearing local data leaves exported
 copies untouched.
 
@@ -117,6 +119,80 @@ does not expose Android's nearby Wi-Fi scan API.
    document picker and transfer it to your computer.
 4. Run ``wifi-analyzer report surveys/wifi-survey.csv``.
 
+Trace saved devices
+------------------------
+
+1. On a network you manage, open **Devices**. Check the phone and gateway
+   addresses. If the phone matches exactly one recent test radio, the app
+   shows its likely stop. The gateway alone cannot reveal transparent repeaters.
+2. Tap **Find devices on this Wi-Fi** on Android 13+. For 20 seconds the app
+   looks for Google Cast, AirPlay, IPP, HTTP and HomeKit announcements via
+   Android DNS-SD on the current Wi-Fi network. It keeps IPv4 results in the
+   phone's subnet and groups by IP. It does not open the advertised services.
+   Silent clients, isolation, separate subnets and network restrictions can
+   leave gaps. An empty result says nothing about total occupancy.
+3. Tap a result to save an assignment or use **+ Device**. Unlisted addresses
+   are flagged for review during discovery. Addresses can change hands.
+   A saved match by IP alone cannot establish identity or current activity.
+4. For a fuller inventory, check each router and extender admin page and
+   combine the visible clients in a UTF-8 CSV. Use **Import CSV** and review
+   before confirming. The example below is synthetic.
+
+   .. literalinclude:: ../apps/android/examples/router-clients.csv
+      :language: text
+
+   Only ``name`` and ``ip`` are required. Use one line per unique IPv4
+   address. For ``via`` use ``Main modem``, ``Wavlink``, ``Apartment 1``
+   through ``Apartment 99`` or ``Unknown``. Optional vendor and Mbps values
+   come from the file and are snapshots. The file limit is 256 KiB. Up to
+   256 clients can be saved. Reimport replaces imported entries and preserves
+   manual entries, which take precedence for the same address.
+5. Under **Uplinks**, set the parent for each apartment based on the equipment
+   configuration. Open **View network map** for saved routes and recent phone
+   speed medians. Dashed links represent the default assumption that an
+   apartment uses the Wavlink. An unknown parent disables that comparison.
+   The Wavlink itself is assumed to connect to the modem. No router login,
+   automatic uplink detection or per-client traffic monitoring is performed.
+
+The inventory is one private list across networks. Discovery is foreground
+only. Use **Clear inventory** before changing properties. The inventory may
+contain personal names and IP addresses. Keep source files private.
+
+Map a floor or room
+------------------------
+
+* **Manual.** Open **Signal map**, choose a fixed origin and tap your location
+  on the grid, or enter X and Y in metres. Tap **Mark signal** for the latest
+  connected Wi-Fi reading. **Scan nearby APs** requests a fresh scan of nearby
+  radios. Android can throttle these scans. Manual readings save automatically.
+* **Camera.** Choose **Scan room**, give the room a name and tap **Continue**
+  then **Start walk**. Use Google Play Services for AR on a compatible phone.
+  Allow camera and precise location. Keep Wi-Fi and system Location enabled.
+  Start in a bright area with visible texture. Walk slowly in a broad loop while
+  watching your surroundings. Avoid recording people. Check the Wi-Fi and room
+  point counters. The white inset arrow follows the camera. Coloured dots
+  show nearby samples of the current radio and frequency. Tap **Save map**.
+  Each walk has its own local origin and cannot be extended by a later walk.
+* **Interpret.** Choose one radio layer in **2D**. An arrow from its last
+  reading points toward stronger local signal if supported by the observations.
+  Take at least five nearby samples, spreading out in two dimensions. If the
+  phone roams, inspect each layer separately. See :ref:`mobile-map-method`.
+  Hold a point for details, pinch to zoom, drag to pan or tap **Fit**.
+  Select **3D** and drag to rotate. Grey room points come from the camera.
+  Coloured points represent Wi-Fi at the phone. Manual points have zero height.
+* **Save or share.** Tap the map name to switch maps or start a new one. Use
+  **Export** for the selected layer as a version 1 survey CSV or an ASCII PLY
+  with local XYZ in metres and RGB colours. In PLY, ``is_signal=1`` marks
+  readings with ``rssi_dbm``. For grey geometry both fields are zero.
+  Each map holds up to 1,500 readings and 15,000 camera points. Use
+  **Delete this map** to remove a saved walk. Exports remain separate.
+
+Scan only spaces you have permission to map. The app saves coordinates and
+radio observations locally, without photos. Room geometry, map names and
+timestamps may identify private spaces. Google Play Services for AR has its
+own data practices and may need an installation or update. Camera tracking
+is optional. Manual mapping works without it.
+
 Physical-device acceptance checklist
 -----------------------------------------
 
@@ -129,6 +205,12 @@ Physical-device acceptance checklist
   medians. Test distinct apartments. Reopen, export, cancel export and reset.
 * Scan at two positions, test throttling and check that Python imports the
   fresh observations. Confirm resetting one dataset leaves the other intact.
+* Verify against a known advertised printer or TV. Check discovery stops on
+  a network switch. Import the synthetic file, change an uplink and verify
+  the map, speed advice and preservation of manual edits on reimport.
+* Repeat a measured loop on one radio. Check sparse and inconsistent walks
+  suppress direction. Test camera denial, tracking loss, depth availability
+  and manual fallback. Compare a known room dimension with the exported PLY.
 
 Hardware checks are outstanding. JVM tests use simulated data.
 
@@ -140,3 +222,6 @@ References
 * `Cloudflare speed test endpoint <https://github.com/cloudflare/speedtest>`_
 * `Android scanning and limits <https://developer.android.com/develop/connectivity/wifi/wifi-scan>`_
 * `Extender placement and wireless hops <https://www.tp-link.com/ca/support/faq/3889/>`_
+* `Android network service discovery <https://developer.android.com/reference/android/net/nsd/NsdManager>`_
+* `ARCore supported devices <https://developers.google.com/ar/devices>`_
+* `Google Play Services for AR data handling <https://support.google.com/ar?p=how-google-play-services-for-ar-handles-your-data>`_

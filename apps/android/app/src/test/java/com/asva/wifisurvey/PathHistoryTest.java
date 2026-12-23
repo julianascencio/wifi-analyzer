@@ -94,6 +94,18 @@ public class PathHistoryTest {
         assertTrue(PathAdvice.describe(history, 1, NOW + WINDOW_MS + 1).contains("Refresh"));
     }
 
+    @Test public void explicitApartmentUplinkAppliesToAdvice() {
+        three(0, 400);
+        three(2, 60);
+        String direct = PathAdvice.describe(history, 2, NOW, MODEM);
+        assertTrue(direct.contains("85% slower than the modem"));
+        assertTrue(direct.contains("moving this extender closer to the modem"));
+        assertFalse(direct.contains("Wavlink"));
+        String unknown = PathAdvice.describe(history, 2, NOW, DeviceInventory.UNKNOWN);
+        assertTrue(unknown.contains("Set the apartment uplink"));
+        assertFalse(unknown.contains("Wavlink"));
+    }
+
     @Test public void rejectsUnknownFormatUnsafeIdentifiersAndInvalidRates() {
         assertThrows(IllegalArgumentException.class, () -> PathHistory.restore(SurveyRow.HEADER));
         assertThrows(IllegalArgumentException.class,

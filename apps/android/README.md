@@ -1,7 +1,8 @@
 # Wi-Fi Analyzer for Android
 
 Compare Internet downloads beside a fiber modem, Wavlink and apartment
-extenders. Open **Signal survey** for the separate offline signal collector.
+extenders. Map signal strength on foot, view saved client routes and inspect
+3D room scans. **Signal survey** remains available for offline collection.
 Java, Android 8+, SDK 35, JDK 17, Gradle 8.11.1 and Android Gradle Plugin 8.9.2.
 
 ## Install
@@ -9,7 +10,8 @@ Java, Android 8+, SDK 35, JDK 17, Gradle 8.11.1 and Android Gradle Plugin 8.9.2.
 Open the Android workflow for the desired commit on GitHub, download
 `wifi-survey-debug-apk`, unzip it and open `app-debug.apk` on your Android phone.
 Only install a build you trust. Builds signed with different debug keys cannot
-update one another. Export both datasets before removing an older build.
+update one another. Export your results before uninstalling. Removing the app also deletes
+private settings, maps and saved clients.
 
 To build from source run the following from the repository root.
 
@@ -34,6 +36,31 @@ No wrapper is included. This is a development APK.
    Compare on the same band and within an hour.
 5. Export the speed CSV before resetting tests. Use the separate **Signal
    survey** export for the Python map command.
+
+## See your network
+
+Open **Devices** and use **Find devices on this Wi-Fi** on Android 13+.
+Tap an advertised device to save its access point. For silent clients, use
+**+ Device** or **Import CSV** with a router snapshot in the
+[synthetic example format](examples/router-clients.csv). **View network map**
+shows saved assignments with recent speed results. **Uplinks** controls
+whether each apartment connects to the modem, Wavlink or an unknown parent.
+Verify these connections in the equipment settings.
+
+## Walk a room
+
+Choose **Signal map → Scan room → Continue → Start walk**. Use Google Play
+Services for AR on a [supported device](https://developers.google.com/ar/devices).
+Allow camera access, move slowly in a broad loop, then tap **Save map**.
+Drag to rotate the 3D view. Switch to **2D** for the coverage map. An arrow
+can appear after five well-spaced readings on the same radio and channel.
+It points toward stronger readings relative to the map. The phone cannot
+determine a transmitter's location from this evidence.
+
+Without camera tracking, tap positions on the grid and choose **Mark signal**.
+Use **Scan nearby APs** to compare multiple radios, subject to Android scan
+limits. Use a separate map per floor. The layer selector separates connected
+readings from scans. **Export** offers a survey CSV and a 3D PLY point cloud.
 
 Cloudflare receives the download requests and can see your IP. One run requests
 at most 20.254 MB of payload. AP labels, results and settings stay on the

@@ -240,6 +240,8 @@ public final class PathActivity extends Activity {
         render();
     }
 
+    void openMap() { startActivity(new Intent(this, WalkActivity.class)); }
+    void openDevices() { startActivity(new Intent(this, DevicesActivity.class)); }
     void openSurvey() { startActivity(new Intent(this, MainActivity.class)); }
     void wifiSettings() { settings(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
 
@@ -254,7 +256,7 @@ public final class PathActivity extends Activity {
     void reset() {
         new AlertDialog.Builder(this).setTitle("Reset speed tests?")
             .setMessage("Remove all speed results, added apartments and test AP labels from this phone? "
-                + "Signal surveys and exported files will stay intact.")
+                + "Signal surveys, maps, devices and exported files will stay intact.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Reset", (dialog, which) -> {
                 radio.stop();

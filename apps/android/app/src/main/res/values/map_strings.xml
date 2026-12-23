@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walk_menu">%1$s  ▾</string>
+    <string name="show_cloud">3D</string>
+    <string name="show_plan">2D</string>
+    <string name="empty_layers">Radio layers</string>
+    <string name="radio_layer">%1$s · Layers (%2$d) ▾</string>
+    <string name="manual_help">Tap your position, then mark the signal. Walk a wide loop for direction.</string>
+    <string name="cloud_help">Drag to rotate. Switch to 2D for a signal trend.</string>
+    <string name="geometry_only">Camera points only. No Wi-Fi readings in this scan.</string>
+</resources>

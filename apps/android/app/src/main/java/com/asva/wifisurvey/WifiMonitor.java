@@ -1,7 +1,7 @@
 package com.asva.wifisurvey;
 
 import android.Manifest;
-import android.annotation.TargetApi;
+import androidx.annotation.RequiresApi;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -97,7 +97,7 @@ final class WifiMonitor {
         private boolean blocked;
 
         Listener() { super(); }
-        @TargetApi(31) Listener(int flags) { super(flags); }
+        @RequiresApi(31) Listener(int flags) { super(flags); }
 
         @Override public void onAvailable(Network network) {
             if (listener != this) return;

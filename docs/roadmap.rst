@@ -4,14 +4,16 @@ Roadmap
 Implemented foundation
 ---------------------------
 Versioned CSV, Android signal surveys and Wi-Fi-bound HTTPS tests, Python analysis,
-AP-specific maps, synthetic gallery, reproducible checks and optional Pages.
+local device inventory and layout, per-radio coverage maps, optional ARCore
+point clouds, synthetic gallery, reproducible checks and optional Pages.
 
 Next: field-validated coverage
 -----------------------------------
 Collect a real 50 m survey; compare repeated observations with one device,
 record plan coordinates and label the main router/extenders. Add floor-plan
 alignment, surveyed polygons, explicit obstacles and interpolation validation
-against held-out positions. Add AP selection and maps inside the phone app.
+against held-out positions. Cross-check the on-phone arrow against repeat
+walks and test room tracking drift against measured reference distances.
 
 Next: connection reliability
 ---------------------------------

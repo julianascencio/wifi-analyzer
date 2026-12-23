@@ -14,8 +14,8 @@ an illustrative screening value, not a universal service requirement. Sample
 fractions are not percentages of property area. Repeated scans affect summary
 statistics; the map first collapses repeats at each position to their median.
 
-Spatial estimates
-----------------------
+Python spatial estimates
+------------------------------
 For a selected floor, AP, centre frequency and evidence type, the map estimates
 RSSI in logarithmic dBm space using inverse-distance weights:
 
@@ -32,6 +32,48 @@ can still receive estimates. There is no wall-aware masking or uncertainty
 interval. Narrow/collinear surveys cannot establish two-dimensional coverage.
 For single-axis surveys the report renders observation points only.
 
+.. _mobile-map-method:
+
+Android signal map and direction
+-------------------------------------
+
+One walk represents one level in a local coordinate frame. The mobile app
+groups by salted radio ID, centre frequency and acquisition method. Repeated
+X/Y positions use the median for the 2D layer. Between measurements, the phone
+uses the inverse-square rule above only inside the convex hull of sampled
+positions and with at least three neighbours within 4 m. Blank regions are
+unknown. Walls and unsampled gaps inside the hull can distort estimates.
+
+For direction the app fits a least-squares plane to median dBm within 6 m of
+the last sample. The arrow shows the uphill direction on that local grid.
+At least five distinct positions, 0.5 m RMS spread, a 2D scatter determinant
+of at least 0.04 times the squared trace, a 6 dB range and a fit with R² at
+least 0.65 are required. At least two positions within 60 degrees of that
+direction must be 3 dB or more above the last position's median. These are
+heuristics. A wall, reflection, change of phone orientation or delayed radio
+update may change the result. The arrow cannot identify the transmitter or
+geographic north.
+
+ARCore camera walks
+------------------------
+
+A local anchor is placed at the initial tracked camera position. Map X and
+Y use local X and negative Z, with height relative to the camera's starting
+height. For raw depth, optical-axis distances from 0.25 to 6 m with confidence
+at least 128/255 are unprojected using camera intrinsics and the estimated
+pose. If raw depth is unsupported, sparse camera features within 6 m and
+confidence at least 0.5 are used instead. The app retains one point per
+12 cm voxel. The apparent surfaces can contain gaps and drift. This is
+camera-based geometry, with no LiDAR accuracy claim.
+
+Tracking pauses suppress capture. After the first sample, the app records
+the latest connected Wi-Fi reading at most once per second after 0.75 m of
+horizontal displacement or a radio/frequency change. Android updates may
+lag or repeat. Times on connected rows are capture times. Manual nearby
+scans require fresh observations with Android observation timestamps.
+The CSV source field distinguishes camera placement, manual connected
+observations and scans. CSV is a 2D projection. PLY preserves relative height.
+
 Synthetic 50 m case
 ------------------------
 The four source locations, -38 dBm reference, exponent 2.4 and 12 dB obstacle
@@ -46,7 +88,7 @@ noise floor, roaming reliability or the extender's upstream link. Absence from
 a scan is not recorded as zero power or proven disconnection. Map each AP
 separately; the strongest advertised signal need not deliver the best Internet.
 CSI sensing needs compatible hardware, firmware and a separate validated model;
-this project does not implement human tracking or room reconstruction.
+this project does not implement human tracking or reconstruction from Wi-Fi.
 
 Connected Wi-Fi measurements
 ---------------------------------
@@ -64,12 +106,16 @@ Sources
   documents permissions, freshness and throttling.
 * `NIST Wi-Fi sensing research <https://www.nist.gov/publications/ieee-80211bf-enabling-widespread-adoption-wi-fi-sensing>`_
   describes sensing as a separate use of wireless measurements.
+* `ARCore raw depth <https://developers.google.com/ar/develop/java/depth/raw-depth>`_
+  explains confidence, depth coordinates and update rates.
 
 Validation status
 ----------------------
 Automated tests check schema rejection, CSV interoperability, group isolation,
 exact-position and symmetric IDW cases, duplicate handling, unknown regions and
-end-to-end CLI behavior. Android CI compiles the app and runs lint and tests for serialization, comparison rules and simulated transfers.
+end-to-end CLI behavior. Android CI builds the app and runs lint and JVM tests for
+serialization, comparisons, simulated transfers, client assignments, spatial
+interpolation, direction rejection, depth sampling and point-cloud export.
 No on-site measurements, RF calibration or physical-phone acceptance results
 are supplied in this initial version. AI assisted development; inspect evidence
 and validate on your own hardware before relying on conclusions.

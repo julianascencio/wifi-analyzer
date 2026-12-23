@@ -34,6 +34,13 @@ manual assumption. It cannot see the repeater's upstream connection.
 * Speed tests use up to 20.254 MB of requested payload per run via Cloudflare
   (three runs by default). Cloudflare sees your public IP. Results stay local
   unless exported. No SSID, raw BSSID or position is sent with requests.
+* **Devices** finds advertised local services on Android 13+, imports router
+  client snapshots and draws the saved modem, repeater and apartment layout.
+  Verify assumed uplinks in each device's admin interface.
+* **Signal map** displays per-radio heatmaps and an arrow toward stronger
+  coverage when readings support it. Mark points manually or choose **Scan
+  room** on a compatible ARCore phone to see camera geometry and Wi-Fi
+  readings together in 3D. Export a selected layer as CSV or PLY.
 * **Signal survey** opens the offline X/Y collector. It keeps its original
   `wifi-survey.csv` format for the Python report. The speed test exports a
   separate `wifi-path.csv`. Review both before sharing.
@@ -53,14 +60,15 @@ RSSI is received power in dBm, **not Mbps, transmit power or backhaul quality**.
 Nearby AP scan results do not prove a device was connected to that AP. No speed,
 packet-loss, noise-floor, channel-utilization or extender-uplink measurements are
 invented from RSSI. Interpolation does not discover walls or guarantee coverage.
-Wi-Fi CSI sensing and LiDAR-like reconstruction are separate future research work.
+The room scan uses camera tracking. Ordinary Wi-Fi power cannot recover room
+geometry, a transmitter bearing or an inventory of every connected device.
 
 ## Structure
 
 | Path | Purpose |
 |---|---|
 | `src/wifi_analyzer/` | Survey schema, analytics, mapping, CLI |
-| `apps/android/` | Native path tests, signal surveys and CSV exports |
+| `apps/android/` | Android tests, device inventory, 2D and 3D mapping |
 | `examples/` | Runnable, documented gallery cases |
 | `tests/` | Schema, numerical, isolation and CLI regression tests |
 | `docs/` | Methods, limitations, mobile workflow, API and roadmap |

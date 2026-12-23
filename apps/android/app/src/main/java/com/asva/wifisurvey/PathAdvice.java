@@ -8,6 +8,10 @@ final class PathAdvice {
     private PathAdvice() { }
 
     static String describe(PathHistory history, int point, long now) {
+        return describe(history, point, now, DeviceInventory.ASSUMED);
+    }
+
+    static String describe(PathHistory history, int point, long now, int uplink) {
         Summary here = history.summary(point, now);
         if (here == null) {
             if (point == MODEM) return "Start beside the fiber modem. Connect directly to its Wi-Fi.";
@@ -25,17 +29,22 @@ final class PathAdvice {
         if (here.last.ap.equals(modem.last.ap)) {
             return "Same AP as the main modem. Reconnect beside the repeater and check the AP ID before comparing.";
         }
-        Summary parent = point == WAVLINK ? modem : history.summary(WAVLINK, now);
+        if (point > WAVLINK && uplink == DeviceInventory.UNKNOWN) {
+            return compare(here.median, modem.median, "modem")
+                + " Set the apartment uplink in Devices to compare the next step.";
+        }
+        boolean direct = point == WAVLINK || uplink == MODEM;
+        Summary parent = direct ? modem : history.summary(WAVLINK, now);
         if (parent == null || !parent.fresh) return "Test the Wavlink before comparing this extender.";
-        if (point > WAVLINK && parent.last.ap.equals(modem.last.ap)) {
+        if (!direct && parent.last.ap.equals(modem.last.ap)) {
             return "The modem and Wavlink used the same AP. Reconnect and retest the Wavlink.";
         }
         if (here.last.ap.equals(parent.last.ap)) {
             return "Same AP as the Wavlink. Check that the phone joined the apartment extender.";
         }
-        String from = point == WAVLINK ? "modem" : "Wavlink";
+        String from = direct ? "modem" : "Wavlink";
         String change = compare(here.median, parent.median, from);
-        if (point > WAVLINK) change += " " + compare(here.median, modem.median, "modem");
+        if (!direct) change += " " + compare(here.median, modem.median, "modem");
         if (!band(here.last.mhz).equals(band(parent.last.mhz))
                 || !band(here.last.mhz).equals(band(modem.last.mhz))) {
             return change + " The Wi-Fi bands differ. Repeat on the same band if possible.";
@@ -44,13 +53,12 @@ final class PathAdvice {
         if (here.count < 3 || parent.count < 3 || modem.count < 3) {
             return change + " Run three tests at each stop before deciding what to move.";
         }
-        if (point > WAVLINK && parent.median <= 0.7 * modem.median) {
+        if (!direct && parent.median <= 0.7 * modem.median) {
             return change + " Speed was already down at the Wavlink. Check its link to the modem first.";
         }
         if (here.median <= 0.7 * parent.median) {
-            return change + (point == WAVLINK
-                ? " Try the Wavlink closer to the modem, or test a wired uplink."
-                : " Try moving this extender closer to the Wavlink, or test a wired access point.");
+            if (point == WAVLINK) return change + " Try the Wavlink closer to the modem, or test a wired uplink.";
+            return change + " Try moving this extender closer to the " + from + ", or test a wired access point.";
         }
         return change + " No large drop at this step. Retest when the slowdown occurs.";
     }

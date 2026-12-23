@@ -31,7 +31,7 @@ final class PathView {
     private final ScrollView scroll;
     private final LinearLayout stops;
     private final TextView label, download, last, live, metrics, advice, status, warning;
-    private final Button test, survey, add, save, reset, settings;
+    private final Button test, survey, add, save, reset, settings, map, devices;
     private final ProgressBar busy;
     private final CheckBox triple;
 
@@ -57,6 +57,17 @@ final class PathView {
         title.setPadding(dp(9), 0, 0, 0);
         expand(title);
         survey = button(header, "Signal survey", v -> owner.openSurvey());
+
+        LinearLayout tools = row(page);
+        map = button(tools, "Signal map", v -> owner.openMap());
+        devices = button(tools, "Devices", v -> owner.openDevices());
+        for (Button tool : new Button[]{map, devices}) {
+            expand(tool);
+            tool.setBackground(ripple(WHITE, 14, 0xffc7dae3));
+            tool.setTextSize(16);
+        }
+        ((LinearLayout.LayoutParams) devices.getLayoutParams()).setMarginStart(dp(10));
+        spacing(tools, 8);
 
         LinearLayout hero = column();
         page.addView(hero);
@@ -146,16 +157,21 @@ final class PathView {
         download.setText(owner.getString(R.string.download_rate, result == null ? "—" : speed(result.last.mbps)));
         last.setText(result == null ? "No test yet" : Math.round(result.last.latency)
             + " ms HTTPS   ·   " + shortId(result.last.ap) + "   ·   " + time(result));
-        advice.setText(PathAdvice.describe(history, selected, now));
+        int parent = DevicesActivity.parentFor(owner, selected);
+        String guidance = PathAdvice.describe(history, selected, now, parent);
+        if (parent == DeviceInventory.ASSUMED) guidance += " Assumes a Wavlink uplink.";
+        advice.setText(guidance);
         busy.setVisibility(running ? View.VISIBLE : View.GONE);
         scroll.setKeepScreenOn(running);
         survey.setEnabled(!running);
+        devices.setEnabled(!running);
+        map.setEnabled(!running);
         triple.setEnabled(!running);
         add.setEnabled(!running && readable);
         save.setEnabled(!running && !history.isEmpty());
         reset.setEnabled(!running);
         settings.setEnabled(!running);
-        for (View control : new View[]{save, reset, settings, add, survey, triple}) {
+        for (View control : new View[]{save, reset, settings, add, survey, triple, devices, map}) {
             control.setAlpha(control.isEnabled() ? 1f : 0.45f);
         }
         test.setEnabled(readable);

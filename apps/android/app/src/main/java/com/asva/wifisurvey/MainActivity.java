@@ -3,18 +3,10 @@ package com.asva.wifisurvey;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.net.wifi.ScanResult;
-import android.net.wifi.WifiManager;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
@@ -33,64 +25,34 @@ import java.util.UUID;
 
 /** Foreground, user-triggered survey. Never labels cached scans as new samples. */
 public class MainActivity extends Activity {
-    private WifiManager wifi;
+    private FreshScan capture;
     private TextView status;
     private EditText floor, x, y;
     private Button scan;
-    private boolean pending;
-    private long requestedMicros;
-    private double scanX, scanY;
-    private String scanFloor;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable timeout = () -> finishScan("Scan timed out. No samples recorded. Try later.");
     private File survey;
     private SharedPreferences prefs;
 
-    private final BroadcastReceiver receiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) {
-            if (!pending || !WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(intent.getAction())) return;
-            if (!intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)) {
-                finishScan("Scan failed or throttled. No cached results recorded.");
-                return;
-            }
-            try {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    finishScan("Location permission was revoked. No samples recorded."); return;
-                }
-                StringBuilder rows = new StringBuilder();
-                int count = 0;
-                long nowMicros = SystemClock.elapsedRealtimeNanos() / 1000;
-                for (ScanResult result : wifi.getScanResults()) {
-                    if (result.timestamp < requestedMicros || result.timestamp > nowMicros
-                            || result.BSSID == null || result.BSSID.isEmpty()
-                            || result.level >= 0 || result.level < -127
-                            || result.frequency < 2300 || result.frequency > 7125) continue;
-                    String id = SurveyRow.apId(prefs.getString("salt", ""), result.BSSID);
-                    String measuredAt = Instant.now().minusMillis((nowMicros - result.timestamp) / 1000).toString();
-                    rows.append(SurveyRow.csv(measuredAt, scanFloor, scanX, scanY,
-                                             id, result.frequency, result.level));
-                    count++;
-                }
-                if (count > 0) {
-                    boolean header = !survey.exists() || survey.length() == 0;
-                    try (FileOutputStream out = new FileOutputStream(survey, true)) {
-                        if (header) out.write(SurveyRow.HEADER.getBytes(StandardCharsets.UTF_8));
-                        out.write(rows.toString().getBytes(StandardCharsets.UTF_8));
-                    }
-                }
-                finishScan("Saved " + count + " fresh AP observations at (" + scanX + ", " + scanY
-                    + "). Move to the next point. Export CSV when finished.");
-            } catch (SecurityException e) {
-                finishScan("Grant precise location permission and enable system Location and Wi-Fi.");
-            } catch (IOException e) {
-                finishScan("Could not save survey: " + e.getMessage());
-            }
+    private void save(java.util.List<FreshScan.Point> results, String zone, double xpos, double ypos) {
+        StringBuilder rows = new StringBuilder();
+        for (FreshScan.Point p : results) {
+            rows.append(SurveyRow.csv(Instant.ofEpochMilli(p.time).toString(), zone,
+                xpos, ypos, p.ap, p.mhz, p.dbm));
         }
-    };
+        boolean header = !survey.exists() || survey.length() == 0;
+        try (FileOutputStream out = new FileOutputStream(survey, true)) {
+            if (header) out.write(SurveyRow.HEADER.getBytes(StandardCharsets.UTF_8));
+            out.write(rows.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            finishScan("Could not save survey.");
+            return;
+        }
+        finishScan("Saved " + results.size() + " fresh AP observations at (" + xpos + ", " + ypos
+            + "). Move to the next point. Export CSV when finished.");
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+        capture = new FreshScan(this);
         survey = new File(getFilesDir(), "survey.csv");
         prefs = getSharedPreferences("survey", MODE_PRIVATE);
         if (!prefs.contains("salt")) prefs.edit().putString("salt", UUID.randomUUID().toString()).apply();
@@ -143,42 +105,35 @@ public class MainActivity extends Activity {
     private Button button(LinearLayout layout, String title, View.OnClickListener listener) {
         Button b = new Button(this); b.setText(title); b.setOnClickListener(listener); layout.addView(b); return b;
     }
-    @Override protected void onStart() {
-        super.onStart();
-        // This receiver is exclusively for a protected system broadcast.
-        registerReceiver(receiver, new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION));
-    }
     @Override protected void onStop() {
         finishScan("Paused. Any pending scan was cancelled; recorded data remains saved.");
         prefs.edit().putString("floor", floor.getText().toString()).putString("x", x.getText().toString())
             .putString("y", y.getText().toString()).apply();
-        unregisterReceiver(receiver);
         super.onStop();
     }
     private void finishScan(String message) {
-        pending = false; handler.removeCallbacks(timeout); scan.setEnabled(true); status.setText(message);
+        capture.cancel(); scan.setEnabled(true); status.setText(message);
     }
-    @SuppressWarnings("deprecation")
     private void requestScan() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
             status.setText(R.string.survey_permissions);
             return;
         }
+        double scanX, scanY;
+        String scanFloor;
         try {
             scanX = Double.parseDouble(x.getText().toString());
             scanY = Double.parseDouble(y.getText().toString());
             scanFloor = floor.getText().toString().trim();
             if (!Double.isFinite(scanX) || !Double.isFinite(scanY) || scanFloor.isEmpty()) throw new NumberFormatException();
         } catch (NumberFormatException e) { status.setText(R.string.survey_coordinates); return; }
-        requestedMicros = SystemClock.elapsedRealtimeNanos() / 1000;
-        pending = true; scan.setEnabled(false);
-        try {
-            if (!wifi.startScan()) { finishScan("Scan rejected: enable Wi-Fi/Location or wait for throttling to clear."); return; }
-            status.setText(R.string.survey_scanning);
-            handler.postDelayed(timeout, 15000);
-        } catch (SecurityException e) { finishScan("Precise location permission and system Location are required."); }
+        scan.setEnabled(false);
+        status.setText(R.string.survey_scanning);
+        capture.request(prefs.getString("salt", ""), points -> save(points, scanFloor, scanX, scanY),
+            this::finishScan);
     }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != 2 || result != RESULT_OK || data == null || data.getData() == null) return;
