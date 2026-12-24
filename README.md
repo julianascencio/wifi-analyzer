@@ -48,10 +48,12 @@ manual assumption. It cannot see the repeater's upstream connection.
   (three runs by default). Cloudflare sees your public IP. Results stay local
   unless exported. No SSID, raw BSSID or position is sent with requests.
 * **Devices** combines local UPnP replies, an optional home Wi-Fi ping check
-  (Android 10+) and advertised services (Android 13+). It labels the evidence
-  for each IPv4 address and reports gateway replies separately. Isolated or
-  sleeping clients can be invisible. Import router snapshots for fuller
-  coverage and verify assumed uplinks in the equipment settings.
+  (Android 10+) and advertised services (Android 13+). Tap **Connection
+  details** to inspect your radio, link rates and network configuration.
+  Tap a result for local names, advertised services, device information
+  and response time where available. Gateway replies appear separately.
+  Sleeping or isolated clients can be invisible. Verify saved names and
+  uplinks against the router and extender client lists.
 * **Wi-Fi map** displays per-radio heatmaps and an arrow toward stronger
   coverage when readings support it. Mark points manually or choose **Scan
   room** on a compatible ARCore phone to see camera geometry and Wi-Fi

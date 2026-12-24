@@ -3,9 +3,10 @@
     <string name="devices_ping">Include a local ping check</string>
     <string name="devices_seen">Seen this session  ·  %1$d</string>
     <string name="devices_gateway">Gateway replied · %1$s</string>
+    <string name="devices_redacted">Access point names remain hidden. You can still find devices.</string>
     <string name="devices_settings">Open Wi-Fi settings on your phone.</string>
     <string name="devices_stop">Stop discovery</string>
-    <string name="devices_listening">Checking this Wi-Fi for up to 25 seconds…</string>
+    <string name="devices_listening">Looking for devices and local names…</string>
     <string name="devices_find">Find devices on this Wi-Fi</string>
     <string name="devices_picker">No file picker available.</string>
     <string name="devices_size">Cannot read file. Maximum 256 KB.</string>

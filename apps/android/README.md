@@ -83,14 +83,27 @@ remain separate. See the [method and synthetic example](../../docs/methods.rst).
 
 Connect to your main modem’s Wi-Fi and open **Devices**. Use **Find
 devices on this Wi-Fi** on a network you manage. Keep the screen open for
-up to 25 seconds. The phone checks UPnP devices via SSDP, nearby advertised
+up to 27 seconds. The phone checks UPnP devices via SSDP, nearby advertised
 services via mDNS (Android 13+) and, by default on a private home subnet,
 a local ping check (Android 10+). Uncheck **Include a local ping check**
 before starting to use only discovery protocols. No internet speed tests
 or router sign-ins run during discovery.
 
-Each result lists how the device was seen. A ping-only result may have no
-name. The gateway appears separately. Tap a result to save an assignment.
+**Connection details** shows the phone's Wi-Fi name, access point address,
+signal, band, frequency, channel, Wi-Fi standard, security, radio rates,
+IP configuration, DNS and other available Android data. Grant precise
+location and turn on system Location for access point identifiers. The app
+never stores raw SSIDs or BSSIDs as part of this view. **Gateway details**
+separates the router's address and any replies from other clients.
+
+Tap a result to inspect it. The app checks for local hostnames only after
+an address responds. The details can include a ping time, service names,
+advertised ports, model and manufacturer. A label such as **Device 27**
+comes from the last part of the IPv4 address. It means no better name was
+available. Use **Name & save** to add your own label or **Import CSV** to
+match a router snapshot by address. Addresses change hands. Verify any
+match before treating it as the same client.
+
 If nothing appears, try **Missing devices?**. Repeat on the Wavlink and
 each apartment Wi-Fi with a second device awake on the same connection.
 If the extender isolates clients, check its own client list. Unsaved results

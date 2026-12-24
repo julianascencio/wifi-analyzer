@@ -22,9 +22,10 @@ import java.util.function.Consumer;
 final class ServiceDiscovery {
     // Limit outstanding NSD requests. Leave slots for resolution while browsing a batch.
     private static final String[][] TYPES = {
-        {"_googlecast._tcp", "_airplay._tcp", "_ipp._tcp", "_http._tcp", "_hap._tcp", "_smb._tcp"},
+        {"_googlecast._tcp", "_airplay._tcp", "_ipp._tcp", "_http._tcp", "_hap._tcp", "_smb._tcp",
+            "_workstation._tcp"},
         {"_raop._tcp", "_ipps._tcp", "_https._tcp", "_androidtvremote2._tcp",
-            "_spotify-connect._tcp", "_companion-link._tcp"},
+            "_spotify-connect._tcp", "_companion-link._tcp", "_device-info._tcp"},
         {"_printer._tcp", "_pdl-datastream._tcp", "_scanner._tcp", "_smartview._tcp",
             "_home-assistant._tcp", "_esphomelib._tcp"}
     };
@@ -99,7 +100,11 @@ final class ServiceDiscovery {
         @Override public void onServiceFound(NsdServiceInfo info) {
             if (Build.VERSION.SDK_INT < 33 || closed || !listeners.contains(this) || !onWifi(info)) return;
             // Some implementations include addresses in the discovery event itself.
-            if (accept(info) || !reserve(requested, type, info.getServiceName())) return;
+            // A discovery event can contain an address but lack the resolved TXT metadata.
+            if (info.getServiceType() == null) info.setServiceType(type);
+            boolean direct = accept(info, false);
+            if (!reserve(requested, type, info.getServiceName()) || (direct && info.getPort() > 0
+                    && !info.getAttributes().isEmpty())) return;
             // A null network in a resolution request would search *all* connected networks.
             if (info.getNetwork() == null) info.setNetwork(network);
             pending.add(info);
@@ -153,7 +158,7 @@ final class ServiceDiscovery {
         }
         @Override public void onServiceUpdated(NsdServiceInfo info) {
             // An IPv6-only update can precede the IPv4 result. Wait within the deadline.
-            if (active.contains(this) && onWifi(info) && accept(info)) complete(true);
+            if (active.contains(this) && onWifi(info) && accept(info, true)) complete(true);
         }
         @Override public void onServiceLost() { complete(false); }
         @Override public void onServiceInfoCallbackRegistrationFailed(int code) { complete(false); }
@@ -171,24 +176,28 @@ final class ServiceDiscovery {
         }
         @Override public void onResolveFailed(NsdServiceInfo info, int code) { complete(false); }
         @Override public void onServiceResolved(NsdServiceInfo info) {
-            if (active.contains(this)) complete(onWifi(info) && accept(info));
+            if (active.contains(this)) complete(onWifi(info) && accept(info, true));
         }
         @Override void cancel() { /* Android 13 has no baseline cancellation API. Ignore late replies. */ }
     }
 
-    @SuppressWarnings("deprecation") private boolean accept(NsdServiceInfo info) {
+    @SuppressWarnings("deprecation") private boolean accept(NsdServiceInfo info, boolean resolved) {
         boolean found = false;
+        PeerService record = new PeerService(info.getServiceType(), info.getServiceName(), info.getPort(),
+            resolved || info.getPort() > 0 ? info.getAttributes() : null);
         if (Build.VERSION.SDK_INT >= 34) {
-            for (InetAddress host : info.getHostAddresses()) found |= report(info.getServiceName(), host);
-        } else found = report(info.getServiceName(), info.getHost());
+            for (InetAddress host : info.getHostAddresses()) found |= report(record, host);
+        } else found = report(record, info.getHost());
         return found;
     }
 
-    private boolean report(String name, InetAddress host) {
+    private boolean report(PeerService record, InetAddress host) {
         if (!link.containsPeer(host)) return false;
         String ip = host.getHostAddress();
-        if (reported.size() < DeviceInventory.LIMIT && reported.add(ip)) {
-            result.accept(new DeviceInventory.Client(label(name), ip, DeviceInventory.UNKNOWN, "", -1, false));
+        String key = ip + "/" + record.type + "/" + record.instance + "/" + record.port
+            + "/" + record.friendly + "/" + record.model + "/" + record.maker;
+        if (reported.size() < DeviceInventory.LIMIT * 3 && reported.add(key)) {
+            result.accept(DeviceInventory.Client.advertised(ip, record));
         }
         return true;
     }

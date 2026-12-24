@@ -15,19 +15,32 @@ import android.os.Looper;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Main-thread observations of the app's default Internet Wi-Fi connection. */
+/** Main-thread observations of the app's default Wi-Fi connection. */
 final class WifiMonitor {
+    // Reject Android's redaction placeholder, all-zero and non-unicast addresses.
+    static boolean validBssid(String bssid) {
+        return bssid != null && bssid.matches("(?i)[0-9a-f][02468ace](:[0-9a-f]{2}){5}")
+            && !bssid.equals("02:00:00:00:00:00") && !bssid.equals("00:00:00:00:00:00");
+    }
+
     static final class Link {
         final Network network;
         final String apId;
         final int frequencyMhz, rssiDbm, linkMbps;
+        // Only the foreground Devices screen requests a transient Wi-Fi snapshot.
+        final WifiInfo details;
+        final ApAdvertisement cache;
 
         Link(Network network, String salt, String bssid, int frequency, int rssi, int speed) {
+            this(network, salt, bssid, frequency, rssi, speed, null, null);
+        }
+
+        private Link(Network network, String salt, String bssid, int frequency, int rssi, int speed,
+                     WifiInfo details, ApAdvertisement cache) {
+            this.details = details;
+            this.cache = cache;
             this.network = network;
-            // Reject Android's redaction placeholder, all-zero and non-unicast addresses.
-            apId = bssid != null && bssid.matches("(?i)[0-9a-f][02468ace](:[0-9a-f]{2}){5}")
-                    && !bssid.equals("02:00:00:00:00:00") && !bssid.equals("00:00:00:00:00:00")
-                    ? SurveyRow.apId(salt, bssid.toLowerCase(Locale.ROOT)) : null;
+            apId = validBssid(bssid) ? SurveyRow.apId(salt, bssid.toLowerCase(Locale.ROOT)) : null;
             frequencyMhz = frequency > 0 ? frequency : 0;
             rssiDbm = rssi > -127 && rssi < 0 ? rssi : 0;
             linkMbps = Math.max(0, speed);
@@ -66,20 +79,26 @@ final class WifiMonitor {
     }
 
     void start() {
-        start(false);
+        start(false, false);
     }
 
     void startContinuous() {
         if (listener != null && !listener.continuous) stop();
-        start(true);
+        start(true, false);
     }
 
-    private void start(boolean continuous) {
+    void startDetails() {
+        if (listener != null && listener.cache == null) stop();
+        start(true, true);
+    }
+
+    private void start(boolean continuous, boolean details) {
         if (listener != null || connectivity == null) return;
         listener = Build.VERSION.SDK_INT >= 31 && precise()
                 ? new Listener(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO)
                 : new Listener();
         listener.continuous = continuous;
+        if (details) listener.cache = new ApAdvertisement();
         try {
             connectivity.registerDefaultNetworkCallback(listener, main);
         } catch (RuntimeException unavailable) {
@@ -105,6 +124,7 @@ final class WifiMonitor {
         private Network active;
         private Link link;
         private boolean blocked, continuous;
+        private ApAdvertisement cache;
 
         Listener() { super(); }
         @RequiresApi(31) Listener(int flags) { super(flags); }
@@ -137,8 +157,8 @@ final class WifiMonitor {
             if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                     || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-                    || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
+                    || (cache == null && (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)))) {
                 update(null);
             } else if (Build.VERSION.SDK_INT >= 31) {
                 if (continuous) main.postDelayed(this, 1000);
@@ -176,11 +196,17 @@ final class WifiMonitor {
         private void read(WifiInfo info) {
             update(info == null ? new Link(active, salt, null, 0, 0, 0)
                     : new Link(active, salt, precise() ? info.getBSSID() : null,
-                            info.getFrequency(), info.getRssi(), info.getLinkSpeed()));
+                            info.getFrequency(), info.getRssi(), info.getLinkSpeed(),
+                            cache == null ? null : info, cache));
         }
 
         private void update(Link next) {
-            if (link == next || (link != null && link.sameReading(next))) return;
+            // Observed PHY rates and security may change with the same RSSI.
+            if (link == next) return;
+            if (link != null && link.sameReading(next)) {
+                if (cache != null) link = next;
+                return;
+            }
             link = next;
             onChange.run();
         }

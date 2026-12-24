@@ -233,10 +233,14 @@ network. VPN, cellular and missing local IPv4 links disable the search.
 The app releases its temporary Wi-Fi multicast lock on completion, stop,
 leaving the screen or a network switch. Each method can fail independently.
 
-* **mDNS** on Android 13+ checks three batches of six service types for
+* **mDNS** on Android 13+ checks 20 service types in three batches for
   casting, audio, printing, file sharing, home automation and web services.
   A lookup has a three-second deadline. Android 14+ allows up to three
   simultaneous lookups here. A service name is a self-reported label.
+  The app merges services by responding address. It uses only selected
+  descriptive TXT attributes, including friendly name, model and maker.
+  Advertised ports identify the announced services. No connection is
+  made to those ports.
 * **SSDP** sends two local UPnP discovery requests, each with a 2.5-second
   reply window. Only valid replies from on-link senders count. The app
   does not open advertised URLs or connect to service ports.
@@ -246,6 +250,26 @@ leaving the screen or a network switch. Each method can fail independently.
   own /24 or narrower subnet. Exclude subnet boundaries and the phone
   itself. Replies must match address, sequence and a per-search token.
   TTL is one. A reply establishes only that the address responded.
+  The displayed round trip uses the elapsed clock around one matching
+  request and reply. It includes local processing and scheduling delays.
+* **Local names** enrich up to 64 previously observed private addresses
+  per search. The phone sends a nonrecursive PTR question to the first
+  configured private DNS server on its own link, when available, and a
+  single multicast DNS question for that address. The response window is
+  1.2 s. The app checks the sender, question, identifier and record owner.
+  It never falls back to public DNS. The router controls its own DNS policy.
+  A name can be absent, incorrect or outdated. A lookup never creates a
+  new device or advances its last-seen timestamp.
+
+**Connection evidence.** The current phone profile combines Android
+Wi-Fi information for the selected network with its link properties.
+Access point identifiers appear in memory only with location access.
+A channel width, when present, comes from a scan up to 30 seconds old
+matching both the current BSSID and frequency. The app never triggers
+a Wi-Fi scan for this field. Width describes the access point's
+advertisement. Transmit and receive speeds describe the local radio
+link. Any displayed download result comes from a separate recent test.
+No connected-client signal level is inferred from this phone's RSSI.
 
 Results are grouped by IPv4 address, with the gateway shown separately
 and up to 256 other addresses. Multiple addresses can belong to one device.
@@ -262,10 +286,14 @@ Run the offline checks from the Android project directory.
 .. code-block:: bash
 
     gradle :app:testDebugUnitTest --tests '*DeviceSightingsTest' --tests '*HomeLinkTest' \
-        --tests '*ServiceDiscoveryTest' --tests '*SsdpRepliesTest'
+        --tests '*ServiceDiscoveryTest' --tests '*SsdpRepliesTest' \
+        --tests '*ConnectionDetailsTest' --tests '*PeerDetailsTest' --tests '*ReverseDnsTest'
 
 Sources
 ------------
+* `Android Wi-Fi connection information <https://developer.android.com/reference/android/net/wifi/WifiInfo>`_
+* `DNS PTR and compression <https://www.rfc-editor.org/rfc/rfc1035>`_
+* `Multicast DNS one-shot queries <https://www.rfc-editor.org/rfc/rfc6762#section-5.1>`_
 * `Android network service discovery <https://developer.android.com/reference/android/net/nsd/NsdManager>`_
 * `Android network-bound sockets <https://developer.android.com/reference/android/net/Network>`_
 * `UPnP Device Architecture <https://openconnectivity.org/developer/specifications/upnp-resources/upnp/>`_

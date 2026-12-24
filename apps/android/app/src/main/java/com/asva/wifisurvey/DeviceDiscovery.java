@@ -3,6 +3,9 @@ package com.asva.wifisurvey;
 import static com.asva.wifisurvey.DeviceSightings.Source;
 import android.content.Context;
 import android.net.LinkAddress;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.os.SystemClock;
 import android.net.Network;
 import android.net.nsd.NsdManager;
 import android.net.wifi.WifiManager;
@@ -24,6 +27,8 @@ final class DeviceDiscovery {
     private final ServiceDiscovery mdns;
     private final SsdpDiscovery ssdp;
     private final PingDiscovery ping;
+    private final LocalNames names;
+    private long drainUntil;
     private final EnumSet<Source> pending = EnumSet.of(Source.SSDP);
     private final List<String> notices = new ArrayList<>();
     private WifiManager.MulticastLock lock;
@@ -34,6 +39,16 @@ final class DeviceDiscovery {
         this.app = context.getApplicationContext();
         this.result = result;
         this.done = done;
+        ConnectivityManager manager = app.getSystemService(ConnectivityManager.class);
+        LinkProperties properties = manager == null ? null : manager.getLinkProperties(network);
+        names = new LocalNames(network, phone, properties, (ip, name) -> {
+            if (closed) return;
+            try {
+                DeviceInventory.Client client = new DeviceInventory.Client(name, ip,
+                    DeviceInventory.UNKNOWN, "", -1, false);
+                result.accept(client, Source.PTR);
+            } catch (IllegalArgumentException ignored) { /* Unusable remote label. */ }
+        });
         mdns = Build.VERSION.SDK_INT < 33 ? null : new ServiceDiscovery(app.getSystemService(NsdManager.class),
             network, phone, relay(Source.MDNS), notice -> complete(Source.MDNS, notice));
         ssdp = new SsdpDiscovery(network, phone, relay(Source.SSDP), notice -> complete(Source.SSDP, notice));
@@ -47,7 +62,12 @@ final class DeviceDiscovery {
 
     private Consumer<DeviceInventory.Client> relay(Source source) {
         return client -> {
-            if (!closed && pending.contains(source)) result.accept(client, source);
+            if (closed || !pending.contains(source)) return;
+            result.accept(client, source);
+            if (!closed) {
+                names.lookup(client.ip);
+                drainUntil = SystemClock.elapsedRealtime() + 1350;
+            }
         };
     }
 
@@ -76,7 +96,11 @@ final class DeviceDiscovery {
     private void complete(Source source, String notice) {
         if (closed || !pending.remove(source)) return;
         if (!notice.isEmpty()) notices.add(notice);
-        if (pending.isEmpty()) finish();
+        if (pending.isEmpty()) {
+            long drain = drainUntil - SystemClock.elapsedRealtime();
+            if (drain > 0) timer.postDelayed(this::finish, drain);
+            else finish();
+        }
     }
 
     private void finish() {
@@ -89,6 +113,7 @@ final class DeviceDiscovery {
         if (closed) return;
         closed = true;
         timer.removeCallbacksAndMessages(null);
+        names.stop();
         if (mdns != null) mdns.stop();
         ssdp.stop();
         if (ping != null) ping.stop();

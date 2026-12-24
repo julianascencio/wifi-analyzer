@@ -81,6 +81,7 @@ final class PingDiscovery {
         descriptor.events = (short) OsConstants.POLLIN;
         StructPollfd[] fds = {descriptor};
         byte[] buffer = new byte[128];
+        long[] sentAt = new long[256];
         int next = 1;
         long sendAt = 0, end = Long.MAX_VALUE;
         boolean sent = false;
@@ -92,6 +93,7 @@ final class PingDiscovery {
                 if (peer != null) {
                     byte[] request = echo.request(next);
                     try {
+                        sentAt[next] = SystemClock.elapsedRealtimeNanos();
                         if (Os.sendto(socket, request, 0, request.length, 0, peer, 0) == request.length) {
                             echo.sent(next);
                             sent = true;
@@ -116,9 +118,12 @@ final class PingDiscovery {
                 if (unanswered(error)) continue;
                 throw error;
             }
+            long receivedAt = SystemClock.elapsedRealtimeNanos();
             if (!echo.reply(source.getAddress(), buffer, length)) continue;
-            DeviceInventory.Client client = new DeviceInventory.Client("Unnamed device",
-                source.getAddress().getHostAddress(), DeviceInventory.UNKNOWN, "", -1, false);
+            // Each validated sequence is the last octet of the responding address.
+            int seq = source.getAddress().getAddress()[3] & 255;
+            DeviceInventory.Client client = DeviceInventory.Client.ping(source.getAddress().getHostAddress(),
+                Math.max(0, receivedAt - sentAt[seq]) / 1000);
             main.post(() -> { if (!stopped) result.accept(client); });
         }
         if (!sent && !stopped) throw new IOException("No echo requests sent");

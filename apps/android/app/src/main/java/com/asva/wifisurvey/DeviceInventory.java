@@ -19,8 +19,26 @@ final class DeviceInventory {
         final double mbps; // -1 when no reported rate was supplied
         final int via;
         final boolean imported;
+        // Only carried by discovery events. Saved rows never serialize transport data.
+        final PeerService service;
+        final long pingMicros;
 
         Client(String label, String ip, int via, String vendor, double mbps, boolean imported) {
+            this(label, ip, via, vendor, mbps, imported, null, -1);
+        }
+
+        static Client ping(String ip, long micros) {
+            return new Client("Unnamed device", ip, UNKNOWN, "", -1, false, null, micros);
+        }
+
+        static Client advertised(String ip, PeerService service) {
+            return new Client(service.label(), ip, UNKNOWN, "", -1, false, service, -1);
+        }
+
+        private Client(String label, String ip, int via, String vendor, double mbps,
+                       boolean imported, PeerService service, long pingMicros) {
+            this.service = service;
+            this.pingMicros = pingMicros;
             this.label = clean(label);
             this.ip = ip.trim();
             this.vendor = clean(vendor);
@@ -116,8 +134,13 @@ final class DeviceInventory {
         String[] lines = csv.replaceFirst("^\uFEFF", "").split("\\r?\\n");
         if (lines.length < 2) throw new IllegalArgumentException("A CSV header and clients are required.");
         List<String> header = fields(lines[0].toLowerCase(Locale.ROOT));
-        if (!header.contains("name") || !header.contains("ip")
-                || new java.util.HashSet<>(header).size() != header.size())
+        // Common router export headers. Keep explicit name/ip columns authoritative.
+        if (new java.util.HashSet<>(header).size() != header.size())
+            throw new IllegalArgumentException("Use unique headers including name and ip.");
+        alias(header, "name", "device name", "device_name", "hostname", "host name", "nombre");
+        alias(header, "ip", "ip address", "ip_address", "ipv4", "ipv4 address", "dirección ip");
+        alias(header, "vendor", "manufacturer", "fabricante");
+        if (!header.contains("name") || !header.contains("ip"))
             throw new IllegalArgumentException("Use unique headers including name and ip.");
         DeviceInventory snapshot = new DeviceInventory();
         for (int i = 1; i < lines.length; i++) {
@@ -139,6 +162,17 @@ final class DeviceInventory {
         }
         if (snapshot.clients.isEmpty()) throw new IllegalArgumentException("The list is empty.");
         return new ArrayList<>(snapshot.clients.values());
+    }
+
+    private static void alias(List<String> header, String field, String... names) {
+        if (header.contains(field)) return;
+        for (String name : names) {
+            int i = header.indexOf(name);
+            if (i >= 0) {
+                header.set(i, field);
+                return;
+            }
+        }
     }
 
     private static String get(List<String> row, List<String> header, String column) {

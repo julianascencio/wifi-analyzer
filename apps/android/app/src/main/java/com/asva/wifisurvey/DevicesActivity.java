@@ -2,7 +2,10 @@ package com.asva.wifisurvey;
 
 import static com.asva.wifisurvey.DeviceInventory.*;
 import static com.asva.wifisurvey.PathHistory.*;
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -40,6 +43,10 @@ import java.net.Inet4Address;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,7 +57,9 @@ import org.json.JSONException;
 public final class DevicesActivity extends Activity {
     private static final int INK = 0xff102d43, GREEN = 0xff006c5a, MUTED = 0xff506576;
     private static final int WHITE = 0xffffffff, MINT = 0xff79ecc8, AMBER = 0xff91430c;
-    private static final int CSV = 21;
+    private static final int CSV = 21, LOCATION = 22;
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
+        .withZone(ZoneId.systemDefault());
     private final Handler main = new Handler(Looper.getMainLooper());
     private final DeviceSightings observed = new DeviceSightings();
     private CheckBox ping;
@@ -67,7 +76,11 @@ public final class DevicesActivity extends Activity {
     private LinearLayout results, sightings, peers;
     private TextView peerCount;
     private final Map<String, LinearLayout> displayed = new LinkedHashMap<>();
-    private TextView detail, status, route;
+    private TextView detail, status, route, ssid, signal;
+    private Button connectionButton, gatewayButton;
+    private ConnectionDetails connection;
+    private DeviceInspector inspector;
+    private boolean started;
     private WifiMonitor radio;
     private PathHistory history;
     private int stops;
@@ -91,21 +104,36 @@ public final class DevicesActivity extends Activity {
         expand(text(header, "Devices", 25, INK, true));
         action(header, "Done", this::finish);
         LinearLayout hero = panel(page, INK);
-        text(hero, "CURRENT WI-FI   /   IPv4", 13, MINT, true);
-        detail = text(hero, "", 17, WHITE, true);
+        text(hero, "CURRENT WI-FI", 12, MINT, true);
+        ssid = text(hero, "", 20, WHITE, true);
+        signal = text(hero, "", 15, MINT, true);
+        signal.setPadding(0, 0, 0, dp(6));
+        detail = text(hero, "", 15, WHITE, false);
         gatewayResult = text(hero, "", 13, MINT, false);
-        route = text(hero, "", 14, 0xffc7dae3, false);
+        route = text(hero, "", 13, 0xffc7dae3, false);
+        route.setPadding(0, dp(4), 0, dp(6));
+        LinearLayout inspect = row(hero);
+        connectionButton = action(inspect, "Connection details", this::showConnection);
+        gatewayButton = action(inspect, "Gateway details", () -> showPeer(gateway, true));
+        for (Button b : new Button[]{connectionButton, gatewayButton}) {
+            expand(b);
+            b.setTextSize(13);
+            b.setTextColor(MINT);
+            b.setBackground(round(0xff20445a));
+        }
+        ((LinearLayout.LayoutParams) gatewayButton.getLayoutParams()).leftMargin = dp(6);
         SharedPreferences path = getSharedPreferences("path-v1", MODE_PRIVATE);
         String salt = path.getString("salt", "");
         if (!salt.isEmpty()) {
             try {
                 history = PathHistory.restore(path.getString("results", HEADER));
                 stops = path.getInt("points", 3);
-                radio = new WifiMonitor(this, salt, this::phoneRoute);
             } catch (RuntimeException unavailable) {
                 history = null;
             }
         }
+        radio = new WifiMonitor(this, salt.isEmpty() ? java.util.UUID.randomUUID().toString() : salt,
+            this::phoneRoute);
         ping = new CheckBox(this);
         ping.setText(R.string.devices_ping);
         ping.setTextColor(INK);
@@ -129,7 +157,7 @@ public final class DevicesActivity extends Activity {
         sightings = column();
         page.addView(sightings);
         peerCount = text(sightings, "", 18, INK, true);
-        text(sightings, "Tap a result to review and save it.", 13, MUTED, false);
+        text(sightings, "Tap a device for details or to give it a name.", 13, MUTED, false);
         peers = column();
         sightings.addView(peers);
         LinearLayout tools = row(page);
@@ -182,14 +210,20 @@ public final class DevicesActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
-        if (radio != null) radio.start();
+        started = true;
+        radio.startDetails();
         refresh.run();
     }
 
     @Override protected void onStop() {
-        if (radio != null) radio.stop();
+        started = false;
+        radio.stop();
+        closeInspector();
+        connection = null;
+        ssid.setText(null);
+        signal.setText(null);
         main.removeCallbacks(refresh);
-        if (discovery != null || !observed.isEmpty()) {
+        if (discovery != null || completed || !observed.isEmpty()) {
             observed.clear();
             completed = false;
             stop("Unsaved discovery results cleared.");
@@ -220,6 +254,7 @@ public final class DevicesActivity extends Activity {
         }
         if (!Objects.equals(network, active) || !Objects.equals(phone, address)
                 || !Objects.equals(gateway, nextGateway)) {
+            closeInspector();
             network = active;
             phone = address;
             gateway = nextGateway;
@@ -230,6 +265,17 @@ public final class DevicesActivity extends Activity {
             }
         }
         phoneRoute();
+        connection = network == null ? null : ConnectionDetails.read(this, network, caps, lp, radio.current());
+        String name = connection == null ? "" : connection.title;
+        String live = connection == null ? "" : connection.summary;
+        if (!name.contentEquals(ssid.getText())) ssid.setText(name);
+        if (!live.contentEquals(signal.getText())) signal.setText(live);
+        ssid.setVisibility(name.isEmpty() ? View.GONE : View.VISIBLE);
+        signal.setVisibility(live.isEmpty() ? View.GONE : View.VISIBLE);
+        connectionButton.setEnabled(connection != null);
+        gatewayButton.setEnabled(gateway != null);
+        gatewayButton.setAlpha(gateway == null ? .5f : 1f);
+        refreshInspector();
         String info = phone == null ? "Connect to IPv4 Wi-Fi without VPN"
             : "Phone  " + phone.getAddress().getHostAddress() + "\nGateway  "
                 + (gateway == null ? "Unknown" : gateway);
@@ -253,7 +299,7 @@ public final class DevicesActivity extends Activity {
 
     private void phoneRoute() {
         WifiMonitor.Link link = radio == null ? null : radio.current();
-        int match = link == null || !link.network.equals(network) ? UNKNOWN
+        int match = link == null || history == null || network == null || !network.equals(link.network) ? UNKNOWN
             : DeviceInventory.match(history, stops, link.apId, System.currentTimeMillis());
         String hint = match == UNKNOWN ? "Run speed tests at distinct APs to trace this phone."
             : "Inferred from recent tests · " + saved.trace(match);
@@ -309,6 +355,7 @@ public final class DevicesActivity extends Activity {
         headings();
         DeviceSightings.Seen peer = observed.get(client.ip);
         if (peer != null) display(peer);
+        refreshInspector();
     }
 
     private void display(DeviceSightings.Seen peer) {
@@ -320,7 +367,9 @@ public final class DevicesActivity extends Activity {
     private void headings() {
         String evidence = observed.gatewayEvidence();
         gatewayResult.setVisibility(evidence.isEmpty() ? View.GONE : View.VISIBLE);
-        gatewayResult.setText(getString(R.string.devices_gateway, evidence));
+        DeviceSightings.Seen router = observed.gateway();
+        String extra = router == null || router.latency().isEmpty() ? "" : " · " + router.latency();
+        gatewayResult.setText(getString(R.string.devices_gateway, evidence + extra));
         sightings.setVisibility(observed.size() == 0 ? View.GONE : View.VISIBLE);
         peerCount.setText(getString(R.string.devices_seen, observed.size()));
     }
@@ -345,27 +394,162 @@ public final class DevicesActivity extends Activity {
 
     private void card(LinearLayout card, Client device, String evidence) {
         boolean live = evidence != null;
-        text(card, device.label, 17, INK, true);
-        String source = live ? evidence : device.imported ? "Router CSV" : "Manual";
-        text(card, device.ip + "  ·  " + source, 14, MUTED, false);
         if (live) {
-            boolean known = saved.clients.containsKey(device.ip);
-            if (known) text(card, "Saved IP · verify identity", 14, GREEN, true);
+            DeviceSightings.Seen peer = observed.get(device.ip);
+            Client known = saved.clients.get(device.ip);
+            LinearLayout header = row(card);
+            expand(text(header, peer.title(known), 17, INK, true));
+            if (!peer.latency().isEmpty()) text(header, peer.latency(), 14, GREEN, true);
+            text(card, device.ip + "  ·  " + evidence, 14, MUTED, false);
+            text(card, peer.subtitle(known), 13, GREEN, false);
+            card.setOnClickListener(v -> showPeer(device.ip, false));
         } else {
+            text(card, device.label, 17, INK, true);
+            text(card, device.ip + (device.imported ? "  ·  Router CSV" : "  ·  Manual"), 14, MUTED, false);
             text(card, saved.trace(device.via), 15, device.via == UNKNOWN ? AMBER : GREEN, true);
             if (!device.vendor.isEmpty() || device.mbps >= 0) {
                 String rate = device.mbps < 0 ? "" : "Reported " + device.mbps + " Mbps";
                 text(card, (device.vendor + "   " + rate).trim(), 14, MUTED, false);
             }
         }
-        if (readable) card.setOnClickListener(v -> {
-            if (live && saved.clients.containsKey(device.ip)) {
-                new AlertDialog.Builder(this).setTitle("Address already saved")
-                    .setMessage("This address may have been reassigned. Review the saved entry before changing it.")
-                    .setPositiveButton("Review", (d, w) -> edit(saved.clients.get(device.ip), true))
-                    .setNegativeButton("Cancel", null).show();
-            } else edit(device, !live);
-        });
+        if (!live && readable) card.setOnClickListener(v -> edit(device, true));
+    }
+
+    private void closeInspector() {
+        if (inspector != null) inspector.close();
+        inspector = null;
+    }
+
+    private boolean locationOff() {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        LocationManager manager = getSystemService(LocationManager.class);
+        return manager == null || !manager.isLocationEnabled();
+    }
+
+    private boolean needsPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void allowDetails() {
+        if (needsPermission() && (!prefs.getBoolean("askedWifi", false)
+                || shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION))) {
+            prefs.edit().putBoolean("askedWifi", true).apply();
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION);
+            return;
+        }
+        try {
+            startActivity(needsPermission() ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getPackageName(), null)) : new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        } catch (ActivityNotFoundException missing) { status.setText(R.string.devices_settings); }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != LOCATION || !started) return;
+        radio.stop();
+        radio.startDetails();
+        checkNetwork();
+        if (connection != null && !needsPermission()) showConnection();
+        else status.setText(R.string.devices_redacted);
+    }
+
+    private void showConnection() {
+        checkNetwork();
+        if (connection == null) return;
+        closeInspector();
+        String action = needsPermission() ? "Allow details" : locationOff() ? "Location settings" : null;
+        inspector = new DeviceInspector(this, "Connection details", null, "Done", action, this::allowDetails);
+        inspector.open();
+        refreshInspector();
+    }
+
+    private void showPeer(String ip, boolean isGateway) {
+        if (ip == null) return;
+        checkNetwork();
+        if (isGateway ? !ip.equals(gateway) : observed.get(ip) == null) return;
+        closeInspector();
+        String action = !readable || isGateway ? null
+            : saved.clients.containsKey(ip) ? "Edit saved" : "Name & save";
+        inspector = new DeviceInspector(this, isGateway ? "Gateway details" : "Device details",
+            ip, isGateway ? "Done" : "Close", action, () -> {
+                DeviceSightings.Seen peer = observed.get(ip);
+                if (peer == null) return;
+                Client entry = saved.clients.get(ip);
+                if (entry != null) edit(entry, true);
+                else edit(peer.client, false);
+            });
+        inspector.open();
+        refreshInspector();
+    }
+
+    private void refreshInspector() {
+        if (inspector == null || !inspector.visible()) return;
+        if (inspector.ip == null) {
+            if (connection == null) closeInspector();
+            else connectionSheet();
+            return;
+        }
+        String ip = inspector.ip;
+        boolean router = ip.equals(gateway);
+        DeviceSightings.Seen peer = router ? observed.gateway() : observed.get(ip);
+        if (peer == null && !router) { closeInspector(); return; }
+        Client entry = saved.clients.get(ip);
+        Map<String, Map<String, String>> sections = new LinkedHashMap<>();
+        Map<String, String> facts = new LinkedHashMap<>();
+        if (peer != null) {
+            facts.putAll(peer.facts());
+            if (!peer.named()) facts.put("Name", "No name shared");
+            facts.put("First seen", CLOCK.format(Instant.ofEpochMilli(peer.firstSeen)));
+            facts.put("Last seen", CLOCK.format(Instant.ofEpochMilli(peer.lastSeen)));
+        } else {
+            facts.put("IPv4 address", ip);
+            facts.put("Source", "Android default route");
+            facts.put("Discovery", "No reply recorded");
+        }
+        sections.put(router ? "Default gateway" : peer.title(entry), facts);
+        if (entry != null) {
+            Map<String, String> match = new LinkedHashMap<>();
+            match.put(entry.imported ? "Router name" : "Saved name", entry.label);
+            match.put("Assigned path", saved.trace(entry.via));
+            if (!entry.vendor.isEmpty()) match.put("Router vendor field", entry.vendor);
+            if (entry.mbps >= 0) match.put("Reported rate", entry.mbps + " Mbps");
+            sections.put("Same IP in saved inventory", match);
+        }
+        String note;
+        if (router) note = "A gateway can serve several repeaters. Its address alone cannot identify the access point.";
+        else if (!peer.named()) note = "Numbered labels come from the IP address. Ping measures response time and "
+            + "does not report a name, signal, speed or model. Check the router’s client list to identify it.";
+        else note = "Names and services are reported locally. The phone cannot measure another device’s Wi-Fi "
+            + "signal or determine its extender from an IP address.";
+        if (entry != null) note += " An IP can change hands. Verify this saved match.";
+        inspector.update(sections, note);
+    }
+
+    private void connectionSheet() {
+        Map<String, Map<String, String>> sections = new LinkedHashMap<>();
+        sections.put("Wi-Fi radio", connection.radio);
+        if (history != null) {
+            WifiMonitor.Link link = radio.current();
+            long now = System.currentTimeMillis();
+            int match = link == null || !network.equals(link.network) ? UNKNOWN
+                : DeviceInventory.match(history, stops, link.apId, now);
+            if (match != UNKNOWN) {
+                Summary sample = history.summary(match, now);
+                Map<String, String> test = new LinkedHashMap<>();
+                test.put("Inferred path", saved.trace(match));
+                test.put("Median download", String.format(Locale.ROOT, "%.1f Mbps", sample.median));
+                test.put("Last HTTPS time", String.format(Locale.ROOT, "%.1f ms", sample.last.latency));
+                test.put("Last test", CLOCK.format(Instant.ofEpochMilli(sample.last.time)));
+                sections.put("Recent test at this access point", test);
+            }
+        }
+        sections.put("Network configuration", connection.networkInfo);
+        String note = "Tx and Rx are the phone’s radio link rates. Actual Internet speed needs a download test.";
+        if (needsPermission() || locationOff()) note = "Enable precise location and system Location for Wi-Fi "
+            + "names and access point addresses. No GPS coordinates are collected. " + note;
+        inspector.update(sections, note);
     }
 
     private int mappedApartments() {
@@ -380,7 +564,8 @@ public final class DevicesActivity extends Activity {
     private void edit(Client old, boolean existing) {
         LinearLayout form = column();
         pad(form, 16);
-        EditText name = field(form, "Device name", old == null ? "" : old.label);
+        EditText name = field(form, "Device name", old == null || (!existing && old.label.equals("Unnamed device"))
+            ? "" : old.label);
         EditText ip = field(form, "IPv4 address", old == null ? "" : old.ip);
         text(form, "Connected to", 14, MUTED, false);
         List<String> options = new ArrayList<>();
@@ -458,7 +643,7 @@ public final class DevicesActivity extends Activity {
 
     private void choose() {
         new AlertDialog.Builder(this).setTitle("Import router clients")
-            .setMessage("Use UTF-8 CSV with a header. Only name and ip are required.\n\n"
+            .setMessage("Use UTF-8 CSV. Include name and ip columns. Hostname and IP Address work too.\n\n"
                 + "name,ip,via,vendor,mbps\nTV,192.0.2.4,Apartment 1,,\n\n"
                 + "Use Main modem, Wavlink, Apartment 1–99 or Unknown for via. "
                 + "Each IPv4 address must be unique. Maximum 256 rows.")

@@ -196,19 +196,40 @@ does not expose Android's nearby Wi-Fi scan API.
 Trace saved devices
 ------------------------
 
+**Connection details** shows the current radio and IP configuration. It
+refreshes with the Devices screen. Android can hide the Wi-Fi name (SSID)
+and access point address (BSSID). Tap **Allow details** if offered and
+allow precise location while using the app. Turn on system Location.
+The profile can display the following when reported by Android.
+
+* Signal in dBm, band, channel, frequency, Wi-Fi generation, security,
+  advertised channel width from a recent scan and supported Wi-Fi 7 links.
+* Transmit and receive link rates and supported maxima. These are radio
+  rates. Use **Speed tests** to measure Internet performance. A recent,
+  unambiguous test for this radio is shown separately.
+* Phone addresses, subnet mask, default gateway, DHCP, DNS and private DNS,
+  Internet validation, metering, interface, MTU and NAT64 prefix.
+
+Use this sequence to identify your devices.
+
 1. On a network you manage, open **Devices**. Check the phone and gateway
    addresses. If the phone matches exactly one recent test radio, the app
    shows its likely stop. The gateway alone cannot reveal transparent repeaters.
 2. Tap **Find devices on this Wi-Fi** and leave the screen open for up to
-   25 seconds. The app combines UPnP discovery (SSDP), local Wi-Fi ping
-   checks (Android 10+) and 18 types of advertised services (mDNS on
-   Android 13+). To omit ping, uncheck **Include a local ping check**
-   before starting. The search stays on this IPv4 Wi-Fi connection. Each
+   27 seconds, including final name lookups. The app combines UPnP discovery
+   (SSDP), local Wi-Fi ping checks (Android 10+) and 20 types of advertised
+   services (mDNS on Android 13+). To omit ping, uncheck
+   **Include a local ping check** before starting. The search stays on this IPv4 Wi-Fi connection. Each
    result lists its sources. Only distinct addresses count and the
    gateway appears separately. See :ref:`device-evidence`.
-3. Tap a result to save an assignment or use **+ Device**. Unlisted addresses
-   are flagged for review during discovery. Addresses can change hands.
-   A saved match by IP alone cannot establish identity or current activity.
+3. Tap a result for local names, service names and ports, manufacturer,
+   model, ping round trip and first and last sightings. Availability depends
+   on what the device shares. **Gateway details** shows the default route
+   and any replies from that address. A numbered label like **Device 27**
+   uses the last part of the address. Choose **Name & save** after checking
+   your router list or **Edit saved** to correct an assignment. A saved
+   address match alone cannot establish identity. The phone cannot measure
+   another client's Wi-Fi link speed, signal or access point association.
 4. For a fuller inventory, check each router and extender admin page and
    combine the visible clients in a UTF-8 CSV. Use **Import CSV** and review
    before confirming. The example below is synthetic.
@@ -216,8 +237,10 @@ Trace saved devices
    .. literalinclude:: ../apps/android/examples/router-clients.csv
       :language: text
 
-   Only ``name`` and ``ip`` are required. Use one line per unique IPv4
-   address. For ``via`` use ``Main modem``, ``Wavlink``, ``Apartment 1``
+   Only ``name`` and ``ip`` are required. Common router headers like
+   ``Hostname``, ``Device Name``, ``IP Address`` and ``Manufacturer`` also
+   work. Use one line per unique IPv4 address. For ``via`` use
+   ``Main modem``, ``Wavlink``, ``Apartment 1``
    through ``Apartment 99`` or ``Unknown``. Optional vendor and Mbps values
    come from the file and are snapshots. The file limit is 256 KiB. Up to
    256 clients can be saved. Reimport replaces imported entries and preserves
@@ -346,6 +369,10 @@ Physical-device acceptance checklist
   medians. Test distinct apartments. Reopen, export, cancel export and reset.
 * Scan at two positions, test throttling and check that Python imports the
   fresh observations. Confirm resetting one dataset leaves the other intact.
+* Compare the Wi-Fi profile with Android settings and the router while
+  moving between radios. Verify that revoking permission hides identifiers.
+  Compare resolved names against a client list, including a device with no
+  hostname. Check the saved label after a router reassigns the address.
 * Test one printer or TV, a ping-only device and one device known to
   advertise several services. Compare results with each router's client
   list. Check duplicate suppression, gateway-only feedback and the
