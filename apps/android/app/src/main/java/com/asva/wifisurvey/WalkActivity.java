@@ -9,7 +9,10 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.location.LocationManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -73,13 +76,28 @@ public final class WalkActivity extends Activity {
     private SignalField field;
     private TextView guidance, details, status, live;
     private Button maps, layers, camera, mode, xy, mark, nearby, export;
-    private LinearLayout manual;
+    private LinearLayout manual, tabs, recording, controls, options, layerBar;
+    private Button startWalk, saveLeg, finishWalk, snapshot, monitor, remove, how, speed, devices;
+    private TextView instructions, stats, optional, tips, gestures;
+    private LiveTrace trace;
+    private WalkRecorder recorder;
+    private boolean continuous = true;
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            if (!started || !continuous || walk.camera) return;
+            trace.tick(radio.current());
+            if (recorder.active()) showRecording();
+            ui.postDelayed(this, 1000);
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("walk-prefs", MODE_PRIVATE);
         loadRadio();
         scan = new FreshScan(this);
+        recorder = new WalkRecorder(this);
+        continuous = state == null || state.getBoolean("continuous", true);
         layout();
         List<WalkStore> maps = WalkStore.index(this);
         // Existing 0.3/0.4 surveys shared the speed-test salt. Preserve their radio
@@ -98,6 +116,9 @@ public final class WalkActivity extends Activity {
             y = state.getDouble("y");
             spatial = state.getBoolean("3d");
             layer = state.getString("layer");
+            repeat.setChecked(state.getBoolean("repeat", true));
+            if (getLastNonConfigurationInstance() instanceof WalkRecorder.Leg pending
+                    && walk.id().equals(pending.mapId)) recorder.restore(pending);
             render(true);
         }
     }
@@ -117,7 +138,7 @@ public final class WalkActivity extends Activity {
             if (started && radio != null) radio.stop();
             salt = selectedSalt;
             radio = new WifiMonitor(this, salt, this::connection);
-            if (started) radio.start();
+            if (started) startRadio();
         }
         labels.clear();
         if (salt.equals(current)) readStopLabels(path);
@@ -135,9 +156,16 @@ public final class WalkActivity extends Activity {
         } catch (RuntimeException invalid) { labels.clear(); }
     }
 
+    @Override public Object onRetainNonConfigurationInstance() {
+        recorder.freeze();
+        return recorder.pending();
+    }
+
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("id", walk.id());
+        out.putBoolean("continuous", continuous);
+        out.putBoolean("repeat", repeat.isChecked());
         out.putString("layer", layer);
         out.putBoolean("3d", spatial);
         out.putDouble("x", x);
@@ -148,12 +176,24 @@ public final class WalkActivity extends Activity {
         super.onStart();
         started = true;
         loadRadio();
-        radio.start();
+        startRadio();
         render(false);
+    }
+
+    private void startRadio() {
+        ui.removeCallbacks(ticker);
+        if (continuous && !walk.camera) {
+            radio.startContinuous();
+            ticker.run();
+        } else radio.start();
     }
 
     @Override protected void onStop() {
         started = false;
+        recorder.freeze();
+        map.setKeepScreenOn(false);
+        ui.removeCallbacks(ticker);
+        trace.reset();
         if (locating || fixVisible) {
             stopLocating();
             message("Phone estimate cleared when leaving the map.");
@@ -180,8 +220,16 @@ public final class WalkActivity extends Activity {
         scroll.addView(page);
         LinearLayout header = row(page);
         expand(text(header, "Wi-Fi map", 22, INK, true));
-        button(header, "Speed tests", () -> startActivity(new Intent(this, PathActivity.class)));
-        button(header, "Devices", () -> startActivity(new Intent(this, DevicesActivity.class)));
+        speed = button(header, "Speed tests", () -> startActivity(new Intent(this, PathActivity.class)));
+        devices = button(header, "Devices", () -> startActivity(new Intent(this, DevicesActivity.class)));
+        tabs = row(page);
+        monitor = button(tabs, "Continuous", () -> selectMode(true));
+        snapshot = button(tabs, "Snapshot", () -> selectMode(false));
+        expand(monitor);
+        expand(snapshot);
+        live = text(page, "", 14, GREEN, true);
+        trace = new LiveTrace(this);
+        page.addView(trace, -1, dp(79));
         LinearLayout actions = row(page);
         maps = button(actions, "", this::chooseMap);
         expand(maps);
@@ -198,18 +246,30 @@ public final class WalkActivity extends Activity {
             if (walk.camera || scan.pending() || locating) return;
             pick(Math.round(xx * 10) / 10.0, Math.round(yy * 10) / 10.0);
         });
-        LinearLayout layerBar = row(page);
+        layerBar = row(page);
         layers = button(layerBar, "Radios", this::chooseLayer);
         expand(layers);
         details = text(layerBar, "", 13, MUTED, false);
         expand(details);
         guidance = text(page, "", 14, INK, true);
+        instructions = text(page, "", 14, INK, false);
+        stats = text(page, "", 14, GREEN, true);
         manual = row(page);
         xy = button(manual, "", this::coordinates);
         expand(xy);
         nearby = button(manual, "Scan here", () -> record(true));
         primary(nearby);
         expand(nearby);
+        startWalk = button(manual, "Start walk", this::beginWalk);
+        primary(startWalk);
+        expand(startWalk);
+        finishWalk = button(manual, "Finish walk", () -> save(false));
+        expand(finishWalk);
+        recording = row(page);
+        expand(button(recording, "Discard leg", this::discard));
+        saveLeg = button(recording, "Save leg", () -> save(true));
+        primary(saveLeg);
+        expand(saveLeg);
         status = text(page, "", 14, INK, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         message("");
@@ -224,27 +284,27 @@ public final class WalkActivity extends Activity {
         expand(locate);
         repeat = new CheckBox(this);
         repeat.setText(R.string.repeat_scans);
+        repeat.setChecked(true);
         repeat.setTextColor(INK);
         repeat.setTextSize(13);
         repeat.setMinHeight(dp(48));
         tracking.addView(repeat);
-        live = text(page, "", 14, GREEN, true);
-        LinearLayout controls = row(page);
+        controls = row(page);
         mark = button(controls, "Mark signal", () -> record(false));
         expand(mark);
         export = button(controls, "Export", this::exportOptions);
         expand(export);
-        text(page, "Scan here saves nearby Wi-Fi levels on this floor. Mark signal saves only your current link. "
+        tips = text(page, "Scan here saves nearby Wi-Fi levels on this floor. Mark signal saves only your current link. "
             + "Each radio, frequency and method has its own layer. Use a separate map per floor.", 13, MUTED, false);
-        button(page, "How Wi-Fi location works", this::explainLocation);
-        text(page, "Optional camera tools", 15, INK, true);
-        LinearLayout options = row(page);
+        how = button(page, "How Wi-Fi location works", this::explainLocation);
+        optional = text(page, "Optional camera tools", 15, INK, true);
+        options = row(page);
         camera = button(options, "Scan room", () -> nameMap(true));
         expand(camera);
         expand(button(options, "Person view", () -> startActivity(new Intent(this, PersonActivity.class))));
-        text(page, "Pinch to zoom. Hold a point to inspect it. Drag to pan in 2D or rotate in 3D. "
+        gestures = text(page, "Pinch to zoom. Hold a point to inspect it. Drag to pan in 2D or rotate in 3D. "
             + "The arrow points toward stronger readings. Gray dots come from camera tracking.", 13, MUTED, false);
-        button(page, "Delete this map", this::delete);
+        remove = button(page, "Delete this map", this::delete);
         setContentView(scroll);
     }
 
@@ -256,7 +316,7 @@ public final class WalkActivity extends Activity {
     private void newMap(String name) {
         stopLocating();
         walk = WalkStore.create(this, name, false);
-        loadRadio();
+        changeRadio();
         x = y = 0;
         layer = null;
         spatial = false;
@@ -267,11 +327,15 @@ public final class WalkActivity extends Activity {
         try {
             stopLocating();
             walk = WalkStore.load(this, id);
-            loadRadio();
+            changeRadio();
             rememberWifi();
             WalkStore.Reading r = walk.wifiLayer();
             x = r == null ? 0 : r.point.x;
             y = r == null ? 0 : r.point.y;
+            if (walk.last() != null && walk.last().placement != 0) {
+                x = prefs.getFloat("endX." + id, (float) x);
+                y = prefs.getFloat("endY." + id, (float) y);
+            }
             layer = r == null ? null : prefs.getString("layer." + walk.id(), r.key());
             spatial = walk.camera && walk.depthCount() > 0;
             render(true);
@@ -290,7 +354,7 @@ public final class WalkActivity extends Activity {
         name.setHint("Apartment 1 · Living room");
         new AlertDialog.Builder(this).setTitle(cameraMode ? "New room scan" : "New Wi-Fi map")
             .setMessage(cameraMode ? "Use the camera to estimate your path and room points. Your existing maps stay separate."
-                : "Pick a fixed origin for this floor. Each reading saves the map automatically.")
+                : "Choose a fixed origin on this floor. Each confirmed leg or snapshot saves locally.")
             .setView(name).setNegativeButton("Cancel", null)
             .setPositiveButton(cameraMode ? "Continue" : "Create", (dialog, which) -> {
                 String label = name.getText().toString();
@@ -327,7 +391,7 @@ public final class WalkActivity extends Activity {
     private String describe(WalkStore.Reading r) {
         String known = labels.get(r.ap);
         return (known == null ? "" : known + " · ") + tag(r.ap) + " · " + r.mhz + " MHz"
-            + (r.nearby ? " · scan" : " · link");
+            + (r.placement == 0 ? "" : " · walk") + (r.nearby ? " · scan" : " · link");
     }
 
     private void chooseLayer() {
@@ -350,17 +414,20 @@ public final class WalkActivity extends Activity {
     }
 
     private void render(boolean fit) {
+        styleTabs();
         reference = new WifiFingerprint(walk);
         Map<String, List<WalkStore.Reading>> groups = walk.layers();
         if (!groups.containsKey(layer)) layer = walk.last() == null ? null : walk.last().key();
-        if (layer != null && layer.endsWith("/scan")) {
+        if (layer != null && (layer.endsWith("/scan") || layer.contains("/walk-"))) {
             prefs.edit().putString("layer." + walk.id(), layer).apply();
         }
         List<WalkStore.Reading> rows = groups.getOrDefault(layer, Collections.emptyList());
         List<SignalField.Sample> points = new ArrayList<>();
         for (WalkStore.Reading r : rows) points.add(r.point);
         field = new SignalField(points);
-        maps.setText(getString(R.string.walk_menu, walk.name));
+        String mapTitle = recorder.active() ? walk.name + (rows.isEmpty() ? "" : "  ·  " + tag(rows.get(0).ap))
+            : getString(R.string.walk_menu, walk.name);
+        maps.setText(mapTitle);
         mode.setText(spatial ? R.string.show_plan : R.string.show_cloud);
         layers.setText(rows.isEmpty() ? getString(R.string.empty_layers)
             : getString(R.string.radio_layer, tag(rows.get(0).ap), groups.size()));
@@ -369,9 +436,10 @@ public final class WalkActivity extends Activity {
             + (rows.get(0).nearby ? " · scan" : " · link") + "\n"
             + rows.size() + (rows.size() == 1 ? " reading" : " readings");
         if (walk.camera) detail += " · " + walk.depthCount() + " room points";
+        boolean estimated = !rows.isEmpty() && rows.get(0).placement != 0;
+        map.walked(estimated);
+        if (estimated) detail += " · est. XY";
         details.setText(detail);
-        int wifi = walk.camera || spatial ? View.GONE : View.VISIBLE;
-        tracking.setVisibility(wifi);
         int spots = reference.count();
         progress.setText(getString(spots < 3 ? R.string.spot_progress : R.string.spot_ready, spots));
         updateMode();
@@ -387,6 +455,8 @@ public final class WalkActivity extends Activity {
     }
 
     private void draw() {
+        WalkRecorder.Leg leg = recorder.pending();
+        map.origin(leg == null ? Double.NaN : leg.x, leg == null ? Double.NaN : leg.y);
         map.show(field, walk.geometry, walk.camera ? Double.NaN : x, walk.camera ? Double.NaN : y);
         xy.setText(String.format(Locale.ROOT, "X %.1f   Y %.1f m", x, y));
     }
@@ -397,6 +467,11 @@ public final class WalkActivity extends Activity {
             return;
         }
         clearPhone();
+        if (recorder.active()) {
+            recorder.freeze();
+            recorder.pending().picked = true;
+            showRecording();
+        }
         x = xx;
         y = yy;
         message("");
@@ -404,6 +479,11 @@ public final class WalkActivity extends Activity {
     }
 
     private void coordinates() {
+        // Time spent typing a coordinate is not time spent moving.
+        if (recorder.active()) {
+            recorder.freeze();
+            showRecording();
+        }
         LinearLayout form = new LinearLayout(this);
         EditText first = coordinate(form, "X in metres", x);
         EditText second = coordinate(form, "Y in metres", y);
@@ -428,22 +508,163 @@ public final class WalkActivity extends Activity {
         return input;
     }
 
+    private void changeRadio() {
+        if (started) radio.stop();
+        trace.reset();
+        loadRadio();
+        if (started) startRadio();
+    }
+
+    private void selectMode(boolean value) {
+        if (recorder.active() || (scan.pending() && !locating) || value == continuous) return;
+        stopLocating();
+        continuous = value;
+        message("");
+        changeRadio();
+        render(false);
+    }
+
+    private void beginWalk() {
+        if (!started || recorder.active() || walk.camera || spatial || !continuous || scan.pending()) return;
+        if (walk.sampleCount() >= WalkStore.MAX_SAMPLES) { message("Map full. Start another map."); return; }
+        if (!permitted(this::beginWalk)) return;
+        WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+        if (wifi == null || !wifi.isWifiEnabled()) {
+            message("Turn on Wi-Fi, then start again.");
+            openSettings(new Intent(Settings.ACTION_WIFI_SETTINGS));
+            return;
+        }
+        LocationManager location = getSystemService(LocationManager.class);
+        if (Build.VERSION.SDK_INT >= 28 && (location == null || !location.isLocationEnabled())) {
+            message("Turn on system Location for Wi-Fi scans, then start again.");
+            openSettings(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+            return;
+        }
+        // Give even an empty map a stable ID before the first rotation.
+        if (walk.sampleCount() == 0 && !persist(0)) return;
+        message("");
+        recorder.begin(walk, x, y, salt, radio.current());
+        render(false);
+    }
+
+    private void save(boolean more) {
+        if (!recorder.active()) return;
+        WalkRecorder.Leg leg = recorder.pending();
+        if (!leg.picked) {
+            message("Tap the end of this leg on the map or enter its X and Y.");
+            return;
+        }
+        List<WalkSegment.Placed> readings = leg.segment.place(x, y, leg.end);
+        if (readings.isEmpty()) {
+            message("No signal recorded. Discard this leg and check Wi-Fi and Location.");
+            return;
+        }
+        int before = walk.sampleCount();
+        walk.addLeg(readings);
+        if (!persist(before)) return;
+        prefs.edit().putFloat("endX." + walk.id(), (float) x)
+            .putFloat("endY." + walk.id(), (float) y).apply();
+        // Prefer the connected radio over an arbitrary neighbour in a multi-AP scan.
+        WalkSegment.Placed best = readings.get(0);
+        for (WalkSegment.Placed p : readings) {
+            if (!p.nearby || (best.nearby && p.dbm > best.dbm)) best = p;
+        }
+        layer = best.ap + "/" + best.mhz + (best.nearby ? "/walk-scan" : "/walk-link");
+        recorder.clear();
+        boolean full = walk.sampleCount() >= WalkStore.MAX_SAMPLES;
+        message("Leg saved  ·  " + readings.size() + " readings  ·  "
+            + (best.bySteps ? "Step estimates" : "Time estimates") + (full ? "\nMap full. Start a new map." : ""));
+        render(true);
+        if (more && !full) {
+            beginWalk();
+            if (recorder.active()) message("Last leg saved  ·  " + readings.size() + " readings");
+        }
+    }
+
+    private void discard() {
+        if (!recorder.active()) return;
+        new AlertDialog.Builder(this).setTitle("Discard this leg?")
+            .setMessage("Stop recording and remove the unsaved readings. Earlier legs stay on the map.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Discard", (d, i) -> {
+                x = recorder.pending().x;
+                y = recorder.pending().y;
+                recorder.clear();
+                message("Recording stopped. Last leg discarded.");
+                render(true);
+            }).show();
+    }
+
+    private void showRecording() {
+        WalkRecorder.Leg pending = recorder.pending();
+        map.setKeepScreenOn(!recorder.frozen());
+        stats.setText(recorder.summary());
+        int hint = !recorder.frozen() ? R.string.walk_active
+            : !pending.picked ? R.string.walk_stopped : R.string.walk_confirm;
+        instructions.setText(pending.picked && pending.segment.size() == 0 ? R.string.walk_empty : hint);
+        for (Button b : new Button[]{saveLeg, finishWalk}) {
+            b.setEnabled(pending.picked && pending.segment.size() > 0);
+            b.setAlpha(b.isEnabled() ? 1f : .45f);
+        }
+    }
+
     private void updateMode() {
         boolean finding = fixVisible || locating;
-        int editing = walk.camera || spatial || finding ? View.GONE : View.VISIBLE;
-        manual.setVisibility(editing);
-        mark.setVisibility(editing);
-        progress.setVisibility(editing);
-        guidance.setVisibility(finding ? View.GONE : View.VISIBLE);
+        boolean active = recorder.active();
+        boolean plan = !walk.camera && !spatial;
+        boolean survey = plan && continuous;
+        boolean fixed = plan && !continuous;
+        tabs.setVisibility(plan && !active ? View.VISIBLE : View.GONE);
+        trace.setVisibility(continuous && !walk.camera ? View.VISIBLE : View.GONE);
+        monitor.setSelected(continuous);
+        snapshot.setSelected(!continuous);
+        manual.setVisibility(plan && !finding ? View.VISIBLE : View.GONE);
+        startWalk.setVisibility(survey && !active ? View.VISIBLE : View.GONE);
+        nearby.setVisibility(fixed ? View.VISIBLE : View.GONE);
+        tracking.setVisibility(fixed ? View.VISIBLE : View.GONE);
+        mark.setVisibility(fixed && !finding ? View.VISIBLE : View.GONE);
+        progress.setVisibility(fixed && !finding ? View.VISIBLE : View.GONE);
+        guidance.setVisibility(finding || active || (survey && layer == null) ? View.GONE : View.VISIBLE);
         resumeSurvey.setVisibility(fixVisible && !locating ? View.VISIBLE : View.GONE);
+        stats.setVisibility(active ? View.VISIBLE : View.GONE);
+        instructions.setVisibility(survey ? View.VISIBLE : View.GONE);
+        recording.setVisibility(active ? View.VISIBLE : View.GONE);
+        finishWalk.setVisibility(active ? View.VISIBLE : View.GONE);
+        layerBar.setVisibility(active || (survey && layer == null) ? View.GONE : View.VISIBLE);
+        how.setVisibility(fixed ? View.VISIBLE : View.GONE);
+        for (View v : new View[]{controls, options, optional, tips, gestures, remove, speed, devices, mode}) {
+            v.setVisibility(active ? View.GONE : View.VISIBLE);
+        }
+        if (active) showRecording();
+        else {
+            map.setKeepScreenOn(false);
+            instructions.setText(walk.sampleCount() == 0 ? R.string.walk_intro : R.string.walk_again);
+            tips.setText(continuous ? R.string.walk_tips : R.string.snapshot_tips);
+        }
+    }
+
+    private void styleTabs() {
+        for (Button tab : new Button[]{monitor, snapshot}) {
+            GradientDrawable bg = new GradientDrawable();
+            boolean selected = (tab == monitor) == continuous;
+            bg.setColor(selected ? 0xffd0ede6 : 0x00000000);
+            bg.setCornerRadius(dp(14));
+            tab.setBackground(bg);
+            tab.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            tab.setTextColor(selected ? GREEN : MUTED);
+        }
     }
 
     private void connection() {
-        updateMode();
         WifiMonitor.Link link = radio.current();
+        recorder.link(link);
+        if (started && continuous && !walk.camera) trace.tick(link);
+        updateMode();
         String description = WalkStore.valid(link)
-            ? "Live  ·  " + tag(link.apId) + "  ·  " + link.rssiDbm + " dBm  ·  " + PathHistory.band(link.frequencyMhz)
-            : "For Wi-Fi readings, enable Wi-Fi and precise location.";
+            ? "Live  ·  " + link.rssiDbm + " dBm  ·  " + labels.getOrDefault(link.apId, tag(link.apId))
+                + "  ·  " + PathHistory.band(link.frequencyMhz)
+            : recorder.active() ? "No connected radio. Nearby scans only."
+                : "For Wi-Fi readings, enable Wi-Fi and precise location.";
         live.setText(description);
         live.setVisibility(walk.camera ? View.GONE : View.VISIBLE);
         boolean available = !scan.pending() && !locating;
@@ -451,9 +672,11 @@ public final class WalkActivity extends Activity {
         locate.setEnabled(available || locating);
         repeat.setEnabled(available);
         layers.setEnabled(!scan.pending() && layer != null);
-        for (View v : new View[]{camera, mark, nearby, xy, maps, mode}) {
-            v.setEnabled(available);
-            v.setAlpha(available ? 1f : .45f);
+        xy.setEnabled(available);
+        for (View v : new View[]{camera, mark, nearby, maps, mode, startWalk, monitor, snapshot}) {
+            boolean enabled = !recorder.active() && (available || (v == monitor && locating));
+            v.setEnabled(enabled);
+            v.setAlpha(enabled || (v == maps && recorder.active()) ? 1f : .45f);
         }
     }
 
@@ -612,7 +835,7 @@ public final class WalkActivity extends Activity {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != LOCATION) return;
         radio.stop();
-        if (started) radio.start();
+        if (started) startRadio();
         Runnable resume = afterGrant;
         afterGrant = null;
         if (started && resume != null && checkSelfPermission(FINE) == PackageManager.PERMISSION_GRANTED) {
@@ -628,7 +851,8 @@ public final class WalkActivity extends Activity {
             .setMessage("Remove its Wi-Fi and camera points from the phone? Exported files remain.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (d, i) -> {
                 if (!walk.delete()) { message("Could not delete this map."); return; }
-                prefs.edit().remove("salt." + walk.id()).remove("layer." + walk.id()).apply();
+                prefs.edit().remove("salt." + walk.id()).remove("layer." + walk.id())
+                    .remove("endX." + walk.id()).remove("endY." + walk.id()).apply();
                 String home = WalkStore.wifiHome(WalkStore.index(this), prefs.getString("wifi", null));
                 if (home == null || !open(home)) newMap("Floor 1");
                 message("Map deleted. Tap the map name to open a saved map.");

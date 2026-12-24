@@ -71,7 +71,8 @@ final class WifiFingerprint {
         Map<String, Spot> grouped = new HashMap<>();
         for (List<WalkStore.Reading> layer : walk.layers().values()) {
             for (WalkStore.Reading r : layer) {
-                if (!r.nearby) continue;
+                // Estimated walk positions must never become known reference locations.
+                if (!r.nearby || r.placement != WalkStore.DIRECT) continue;
                 double x = r.point.x + 0.0, y = r.point.y + 0.0; // Canonicalize signed zero.
                 grouped.computeIfAbsent(x + "/" + y, key -> new Spot(x, y)).add(r.ap, r.mhz, r.point.dbm);
             }

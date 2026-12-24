@@ -1,6 +1,6 @@
 # Wi-Fi Analyzer for Android
 
-The app starts on a Wi-Fi map. Map nearby signal levels and estimate this
+The app starts on the Wi-Fi map in **Continuous** mode. Map nearby signal levels and estimate this
 phone’s position without camera access. **Speed tests**, **Devices** and
 optional camera tools are available from the same screen.
 Java, Android 8+, SDK 35, JDK 17, Gradle 8.11.1 and Android Gradle Plugin 8.9.2.
@@ -24,18 +24,40 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Open this directory in Android Studio or use the pinned Gradle version above.
 No wrapper is included. This is a development APK.
 
-## Start with Wi-Fi
+## Walk the property
 
 1. Enable Wi-Fi and system Location. Grant precise location for Wi-Fi
-   scanning when prompted. On **Floor 1**, choose a fixed origin. Tap a
+   when prompted. Pick a floor and mark your start in metres. The main
+   modem can be (0, 0). Tap **Start walk**.
+2. Walk straight at a steady pace with the map open. At each turn or
+   equipment stop, tap your position on the grid or enter X and Y. This
+   pauses capture. Tap **Save leg** to continue from there.
+3. At the final stop, mark your position and tap **Finish walk**.
+   Repeat along a different path for two-dimensional coverage. Choose
+   a radio layer to see how reception changes from the modem to the
+   Wavlink and into each apartment. Use **Speed tests** separately.
+4. Leaving the map pauses the unfinished leg. When back, mark where you
+   stopped or tap **Discard leg**. Only confirmed legs survive process
+   termination. Each floor has space for 1,500 radio readings.
+
+The graph checks the latest connected signal once a second. Android
+may return the same value repeatedly. Recording keeps the first reading
+and changes. It requests nearby scans every 35 s and listens for other
+fresh results. Positions between your marks are estimated from steps
+or elapsed time. Turns, pauses and delayed radio updates introduce error.
+
+## Locate this phone with fixed Wi-Fi references
+
+1. Enable Wi-Fi and system Location. Grant precise location for Wi-Fi
+   scanning when prompted. Choose **Snapshot** on your floor. Tap a
    position on the grid or enter X and Y in metres, then **Scan here**.
 2. Walk to another known location, set its position, and scan again. For
    phone location use at least three spots 1 m or more apart with at least
    three common radios. For a useful heatmap cover the area in both axes.
 3. Move with the same phone and tap **Locate phone**. A gold marker shows
    the nearest matching saved spot. An ambiguous scan leaves the marker off.
-   The query is never added to your survey. The optional **Repeat every 35 s**
-   setting works while the map is open. Android may throttle scans.
+   Neither queries nor walking estimates become reference spots. **Repeat
+   every 35 s** is selected by default. Android may throttle scans.
 4. Choose **Resume mapping** or tap a new survey point after a single fix.
    Use **Stop locating** to end repeated scans. Change floors via the map
    name. On the next launch the app prefers the last Wi-Fi floor.
@@ -95,7 +117,7 @@ can appear after five well-spaced readings on the same radio and channel.
 It points toward stronger readings relative to the map. The phone cannot
 determine a transmitter's location from this evidence.
 
-Without camera tracking, tap positions on the grid and choose **Mark signal**.
+For a single connected reading, choose **Snapshot**, set X/Y and tap **Mark signal**.
 Use **Scan here** to compare multiple radios, subject to Android scan
 limits. Use a separate map per floor. The layer selector separates connected
 readings from scans. **Export** offers a survey CSV and a 3D PLY point cloud.

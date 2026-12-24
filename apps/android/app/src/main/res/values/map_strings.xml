@@ -15,4 +15,12 @@
     <string name="locate_fix">%1$s · X %2$.1f  Y %3$.1f m</string>
     <string name="scan_cooldown">Android may limit scans to four in two minutes. Wait before retrying.</string>
     <string name="repeat_scans">Repeat every 35 s</string>
+    <string name="walk_intro">Tap your start or use (0, 0). Walk in straight lines and mark each turn.</string>
+    <string name="walk_again">Set your start or continue from the crosshair.</string>
+    <string name="walk_active">Walk straight. Tap the map where you stop or turn.</string>
+    <string name="walk_stopped">Tap where recording stopped, or discard this leg.</string>
+    <string name="walk_confirm">Save leg to keep walking from here, or finish to save and stop.</string>
+    <string name="walk_empty">No readings. Discard this leg and check Wi-Fi and Location.</string>
+    <string name="walk_tips">The graph checks your connection every second. Start walk requests nearby scans every 35 s. Keep the map open. Use Snapshot to calibrate Locate phone.</string>
+    <string name="snapshot_tips">Scan here saves nearby radios. Mark signal saves your connected radio. Use separate maps for each floor.</string>
 </resources>

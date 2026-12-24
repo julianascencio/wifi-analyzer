@@ -25,10 +25,16 @@ No network connection, router credentials or hardware is needed for the demo.
 ## Android app
 
 [Wi-Fi Analyzer](apps/android/README.md) runs on Android 8+ and opens on the **Wi-Fi map**.
-Tap your location on the grid, then **Scan here** to measure nearby radios
-without a camera. Repeat at three or more known spots at least 1 m apart with
-three common radios. **Locate phone** compares a fresh scan to these spots
-and marks the closest clear match. This locates only the scanning phone.
+**Continuous** shows a live graph of your connected radio. Set your start,
+tap **Start walk** and keep the map open. Tap where you turn and use **Save
+leg** to keep walking. Mark your final location and choose **Finish walk**.
+The app estimates positions from steps or elapsed time between the points
+you mark. The Wi-Fi readings are real. No camera or GPS is needed.
+
+For phone location, switch to **Snapshot** and use **Scan here** at three
+or more known spots at least 1 m apart with three common radios. **Locate
+phone** compares fresh scans to the fixed spots and marks a clear match
+for this handset. Walking estimates are excluded from calibration.
 The app cannot detect a person elsewhere from ordinary signal strength.
 
 Open **Speed tests** and use **Compare stops**

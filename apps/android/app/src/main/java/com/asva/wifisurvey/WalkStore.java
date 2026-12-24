@@ -16,7 +16,10 @@ import java.util.UUID;
 /** One local frame per walk. Private, bounded and written with atomic replacement. */
 final class WalkStore {
     static final int MAX_SAMPLES = 1500, MAX_CLOUD = 15000;
-    private static final int VERSION = 1;
+    // Version 2 appends a placement byte after each nearby flag. Version 1
+    // contains only directly marked or camera-tracked positions.
+    static final int DIRECT = 0, WALK_TIME = 1, WALK_STEPS = 2;
+    private static final int VERSION = 2;
     private final File file;
     final String name;
     final boolean camera;
@@ -29,21 +32,43 @@ final class WalkStore {
         final int mhz;
         final long time;
         final boolean nearby;
+        final int placement;
         final SignalField.Sample point;
 
         Reading(String ap, int mhz, long time, boolean nearby, SignalField.Sample point) {
+            this(ap, mhz, time, nearby, DIRECT, point);
+        }
+
+        private Reading(String ap, int mhz, long time, boolean nearby, int placement,
+                        SignalField.Sample point) {
             if (ap == null || !ap.matches("ap-[0-9a-f]{64}") || mhz < 2300 || mhz > 7125
                     || !position(point.x, point.y, point.height)) {
                 throw new IllegalArgumentException("Invalid Wi-Fi position");
+            }
+            if (placement != DIRECT && ((placement != WALK_TIME && placement != WALK_STEPS)
+                    || point.height != 0 || time < 0 || point.dbm <= -127)) {
+                throw new IllegalArgumentException("Invalid walk placement");
             }
             this.ap = ap;
             this.mhz = mhz;
             this.time = time;
             this.nearby = nearby;
+            this.placement = placement;
             this.point = point;
         }
 
-        String key() { return ap + "/" + mhz + (nearby ? "/scan" : "/link"); }
+        String key() {
+            return ap + "/" + mhz + (placement == DIRECT ? "/" : "/walk-") + (nearby ? "scan" : "link");
+        }
+
+        private String source(boolean camera) {
+            if (placement != DIRECT) {
+                return "android-walk-" + (placement == WALK_STEPS ? "steps" : "time")
+                    + (nearby ? "-scan-v1" : "-link-v1");
+            }
+            if (nearby) return "android-wifi-scan-v1";
+            return camera ? "android-ar-pose-v1" : "android-manual-link-v1";
+        }
     }
 
     private static File directory(Context context) { return new File(context.getFilesDir(), "walks"); }
@@ -93,6 +118,20 @@ final class WalkStore {
         }
     }
 
+    /** Validate the entire anchored segment before appending any measured signals. */
+    void addLeg(List<WalkSegment.Placed> readings) {
+        if (camera || readings == null || readings.isEmpty() || readings.size() > MAX_SAMPLES - rows.size()) {
+            throw new IllegalArgumentException("Cannot add this walk to the map");
+        }
+        List<Reading> pending = new ArrayList<>(readings.size());
+        for (WalkSegment.Placed p : readings) {
+            if (p == null) throw new IllegalArgumentException("Missing walk reading");
+            pending.add(new Reading(p.ap, p.mhz, p.time, p.nearby, p.bySteps ? WALK_STEPS : WALK_TIME,
+                new SignalField.Sample(p.x, p.y, 0, p.dbm)));
+        }
+        rows.addAll(pending);
+    }
+
     void depth(double x, double y, double height) {
         if (camera && geometry.size() < MAX_CLOUD && position(x, y, height)) {
             geometry.add(new float[]{(float) x, (float) y, (float) height});
@@ -138,9 +177,8 @@ final class WalkStore {
         for (Reading row : rows) {
             if (!row.key().equals(layer)) continue;
             SignalField.Sample p = row.point;
-            String source = camera ? "android-ar-pose-v1" : "android-manual-link-v1";
             values.append(SurveyRow.csv(Instant.ofEpochMilli(row.time).toString(), zone,
-                p.x, p.y, row.ap, row.mhz, p.dbm, row.nearby ? "android-wifi-scan-v1" : source));
+                p.x, p.y, row.ap, row.mhz, p.dbm, row.source(camera)));
         }
         return values.toString();
     }
@@ -148,8 +186,10 @@ final class WalkStore {
     /** Neutral scene points have is_signal=0, with 0 dBm reserved for unavailable. */
     String ply(String layer) {
         List<Reading> selected = layers().getOrDefault(layer, Collections.emptyList());
+        boolean walked = !selected.isEmpty() && selected.get(0).placement != DIRECT;
         StringBuilder out = new StringBuilder("ply\nformat ascii 1.0\n"
             + "comment Local metres. Z is relative height. Grey points are AR estimates.\n"
+            + (walked ? "comment Walk positions are estimated from steps or elapsed time. RSSI is measured.\n" : "")
             + "element vertex " + (selected.size() + geometry.size()) + "\n"
             + "property float x\nproperty float y\nproperty float z\n"
             + "property uchar red\nproperty uchar green\nproperty uchar blue\n"
@@ -185,6 +225,7 @@ final class WalkStore {
                     out.writeInt(r.mhz);
                     out.writeLong(r.time);
                     out.writeBoolean(r.nearby);
+                    out.writeByte(r.placement);
                     out.writeDouble(r.point.x);
                     out.writeDouble(r.point.y);
                     out.writeDouble(r.point.height);
@@ -243,14 +284,18 @@ final class WalkStore {
 
     static WalkStore read(File file, boolean indexOnly) throws IOException {
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-            if (in.readInt() != VERSION) throw new IOException("Unsupported map version");
+            int version = in.readInt();
+            if (version != 1 && version != VERSION) throw new IOException("Unsupported map version");
             WalkStore walk = new WalkStore(file, in.readUTF(), in.readBoolean(), in.readLong());
             if (indexOnly) return walk;
             int samples = in.readInt();
             if (samples < 0 || samples > MAX_SAMPLES) throw new IOException("Invalid signal count");
             for (int i = 0; i < samples; i++) {
-                walk.rows.add(new Reading(in.readUTF(), in.readInt(), in.readLong(), in.readBoolean(),
-                    new SignalField.Sample(in.readDouble(), in.readDouble(), in.readDouble(), in.readInt())));
+                Reading row = new Reading(in.readUTF(), in.readInt(), in.readLong(), in.readBoolean(),
+                    version == 1 ? DIRECT : in.readUnsignedByte(),
+                    new SignalField.Sample(in.readDouble(), in.readDouble(), in.readDouble(), in.readInt()));
+                if (walk.camera && row.placement != DIRECT) throw new IOException("Invalid camera placement");
+                walk.rows.add(row);
             }
             int cloud = in.readInt();
             if (cloud < 0 || cloud > MAX_CLOUD) throw new IOException("Invalid room point count");

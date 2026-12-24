@@ -12,8 +12,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /** One explicitly requested, foreground scan. Deliver only observations newer than the request. */
@@ -51,7 +54,7 @@ final class FreshScan extends BroadcastReceiver {
         this.failure = failure;
         try {
             WifiManager manager = app.getSystemService(WifiManager.class);
-            if (manager == null || !permitted()) { fail("Allow precise location and enable Wi-Fi."); return; }
+            if (manager == null || !permitted(app)) { fail("Allow precise location and enable Wi-Fi."); return; }
             // Only a protected Android system broadcast is registered.
             app.registerReceiver(this, new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION));
             listening = true;
@@ -64,7 +67,7 @@ final class FreshScan extends BroadcastReceiver {
         } catch (SecurityException denied) { fail("Enable Wi-Fi, precise location and system Location."); }
     }
 
-    private boolean permitted() {
+    static boolean permitted(Context app) {
         return app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
             == PackageManager.PERMISSION_GRANTED;
     }
@@ -84,27 +87,57 @@ final class FreshScan extends BroadcastReceiver {
         return observed >= requested && observed <= now && id != null
             && id.matches("(?i)[0-9a-f][02468ace](:[0-9a-f]{2}){5}")
             && !id.equals("02:00:00:00:00:00") && !id.equals("00:00:00:00:00:00")
-            && dbm < 0 && dbm >= -127 && mhz >= 2300 && mhz <= 7125;
+            && dbm < 0 && dbm > -127 && mhz >= 2300 && mhz <= 7125;
+    }
+
+    // ScanResult timestamps are elapsed microseconds since boot. Only convert to
+    // wall time after filtering so a clock correction cannot replay observations.
+    static final class Batch {
+        private final String salt;
+        private final long earliest, now, wall;
+        private final Map<String, Long> lastSeen;
+        private final Map<String, Point> points = new LinkedHashMap<>();
+
+        Batch(String salt, long started, long now, long wall, Map<String, Long> lastSeen) {
+            this.salt = salt;
+            this.earliest = Math.max(started, now - 15_000_000L);
+            this.now = now;
+            this.wall = wall;
+            this.lastSeen = lastSeen;
+            lastSeen.values().removeIf(t -> t < earliest);
+        }
+
+        void add(long observed, String bssid, int mhz, int dbm) {
+            if (!usable(earliest, observed, now, bssid, mhz, dbm)) return;
+            String ap = SurveyRow.apId(salt, bssid.toLowerCase(Locale.ROOT));
+            String key = ap + "/" + mhz;
+            if (observed <= lastSeen.getOrDefault(key, 0L)) return;
+            lastSeen.put(key, observed);
+            points.put(key, new Point(ap, mhz, dbm, wall - (now - observed) / 1000));
+        }
+
+        List<Point> points() { return new ArrayList<>(points.values()); }
+    }
+
+    static List<Point> collect(String salt, long started, Map<String, Long> lastSeen,
+                               List<ScanResult> observations) {
+        Batch batch = new Batch(salt, started, SystemClock.elapsedRealtimeNanos() / 1000,
+            System.currentTimeMillis(), lastSeen);
+        for (ScanResult r : observations) batch.add(r.timestamp, r.BSSID, r.frequency, r.level);
+        return batch.points();
     }
 
     @Override public void onReceive(Context context, Intent intent) {
         if (!listening || !WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(intent.getAction())) return;
-        if (!intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false) || !permitted()) {
+        if (!intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false) || !permitted(app)) {
             fail("Scan failed or throttled. No cached readings saved.");
             return;
         }
-        List<Point> samples = new ArrayList<>();
+        List<Point> samples;
         try {
             WifiManager manager = app.getSystemService(WifiManager.class);
             if (manager == null) { fail("Wi-Fi unavailable."); return; }
-            List<ScanResult> observations = manager.getScanResults();
-            long now = SystemClock.elapsedRealtimeNanos() / 1000;
-            long wall = System.currentTimeMillis();
-            for (ScanResult r : observations) {
-                if (!usable(started, r.timestamp, now, r.BSSID, r.frequency, r.level)) continue;
-                samples.add(new Point(SurveyRow.apId(salt, r.BSSID.toLowerCase(Locale.ROOT)),
-                    r.frequency, r.level, wall - (now - r.timestamp) / 1000));
-            }
+            samples = collect(salt, started, new HashMap<>(), manager.getScanResults());
         } catch (SecurityException denied) { fail("Enable precise location and system Location."); return; }
         cancel();
         if (samples.isEmpty()) failure.accept("No fresh Wi-Fi readings. Stay here and retry later.");

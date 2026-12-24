@@ -15,7 +15,7 @@ import android.os.Looper;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Main-thread, foreground snapshots of the app's default Internet Wi-Fi connection. */
+/** Main-thread observations of the app's default Internet Wi-Fi connection. */
 final class WifiMonitor {
     static final class Link {
         final Network network;
@@ -66,10 +66,20 @@ final class WifiMonitor {
     }
 
     void start() {
+        start(false);
+    }
+
+    void startContinuous() {
+        if (listener != null && !listener.continuous) stop();
+        start(true);
+    }
+
+    private void start(boolean continuous) {
         if (listener != null || connectivity == null) return;
         listener = Build.VERSION.SDK_INT >= 31 && precise()
                 ? new Listener(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO)
                 : new Listener();
+        listener.continuous = continuous;
         try {
             connectivity.registerDefaultNetworkCallback(listener, main);
         } catch (RuntimeException unavailable) {
@@ -94,7 +104,7 @@ final class WifiMonitor {
     private final class Listener extends ConnectivityManager.NetworkCallback implements Runnable {
         private Network active;
         private Link link;
-        private boolean blocked;
+        private boolean blocked, continuous;
 
         Listener() { super(); }
         @RequiresApi(31) Listener(int flags) { super(flags); }
@@ -104,12 +114,14 @@ final class WifiMonitor {
             // Default changes need not deliver onLost for the old network.
             active = network;
             blocked = false;
+            main.removeCallbacks(this);
             update(null);
         }
 
         @Override public void onLost(Network network) {
             if (listener != this || !network.equals(active)) return;
             active = null;
+            main.removeCallbacks(this);
             update(null);
         }
 
@@ -121,6 +133,7 @@ final class WifiMonitor {
 
         @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
             if (listener != this || !network.equals(active)) return;
+            main.removeCallbacks(this);
             if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                     || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
@@ -128,22 +141,33 @@ final class WifiMonitor {
                     || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
                 update(null);
             } else if (Build.VERSION.SDK_INT >= 31) {
-                // Only callback data can include a permission-gated BSSID on Android 12+.
+                if (continuous) main.postDelayed(this, 1000);
                 read(caps.getTransportInfo() instanceof WifiInfo info ? info : null);
+            } else if (continuous) {
+                // Never synchronously query ConnectivityManager inside its callbacks.
+                main.post(this);
             } else {
                 run();
             }
         }
 
-        // On older versions roaming may not change NetworkCapabilities. Sample the
-        // associated radio while this Wi-Fi route is active, without issuing scans.
+        // Android can report identical values across polls. These are checks of the
+        // associated radio, not new scans. Use a single WifiInfo for identity AND RSSI.
+        // getConnectionInfo still supplies the Internet connection on concurrent-STA
+        // devices because this app never requests a secondary local-only connection.
         @Override @SuppressWarnings("deprecation") public void run() {
             if (listener != this || active == null) return;
             main.removeCallbacks(this);
-            main.postDelayed(this, 2000);
+            main.postDelayed(this, continuous ? 1000 : 2000);
             WifiManager wifi = app.getSystemService(WifiManager.class);
             try {
-                read(wifi == null ? null : wifi.getConnectionInfo());
+                WifiInfo info = wifi == null ? null : wifi.getConnectionInfo();
+                if (continuous && !active.equals(connectivity.getActiveNetwork())) {
+                    // Lost the default route before the associated callback arrived.
+                    update(null);
+                    return;
+                }
+                read(info);
             } catch (SecurityException denied) {
                 read(null);
             }
@@ -156,7 +180,6 @@ final class WifiMonitor {
         }
 
         private void update(Link next) {
-            if (next == null) main.removeCallbacks(this);
             if (link == next || (link != null && link.sameReading(next))) return;
             link = next;
             onChange.run();

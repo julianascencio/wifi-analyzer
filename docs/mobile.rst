@@ -22,11 +22,45 @@ CI installs Gradle and the repository has no wrapper.
 Wi-Fi map and phone location
 --------------------------------
 
-The app starts on **Wi-Fi map**. It opens the last Wi-Fi floor even if
-the previous session ended on a camera scan. It never turns on the camera
-or starts scanning at launch. Use the map name to open another floor.
+The launcher opens the most recent Wi-Fi floor in **Continuous** mode.
+Tap the map name to open or create a floor. A rolling 60-second chart
+shows the latest connected Wi-Fi level. A gap means the phone lost the
+radio or switched connections. Opening the map starts the live display.
+The app only saves signal readings after you confirm a leg or take a
+snapshot. This workflow needs neither camera access nor GPS coordinates.
 
-1. Choose a fixed origin. Enable Wi-Fi and system Location, tap your spot
+Walk a route
+^^^^^^^^^^^^^^^^
+
+1. Turn on Wi-Fi and system Location, then grant precise location when
+   prompted. Choose a fixed origin on the floor, for example the modem
+   at (0, 0). Mark the start on the grid or type X and Y in metres.
+   Tap **Start walk**. The map stays awake while recording.
+2. Walk straight towards the next corner. Keep your phone steady and
+   the map open. At each turn or stop, mark where you are. The first
+   tap pauses capture so you can correct the endpoint before saving.
+   The gold line joins your start and endpoint.
+3. Tap **Save leg** to see those readings on the map and start recording
+   the next leg. At the final stop, mark the endpoint and tap **Finish
+   walk**. Select the radio layer to inspect its measurements. To build
+   a heatmap, cover the area in both directions. A single straight path
+   shows samples but cannot establish a two-dimensional gradient.
+4. The counter shows the current leg. Leaving the map or rotating the
+   phone pauses it. On return mark where recording paused. **Discard leg**
+   stops the walk and clears just the unconfirmed leg. Confirmed legs
+   survive an app restart. An unsaved leg can be lost if Android kills
+   the app. A full floor pauses recording and needs a new map to continue.
+
+The graph checks the connected signal every second. Android can delay
+updates. Full scans are requested every 35 seconds during a walk and
+Android may limit them. The connected and nearby measurements have
+separate layers. X/Y positions on a walk are estimates between the
+marks you supply. See :ref:`walk-placement` for assumptions.
+
+Calibrate and locate this phone
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1. Switch to **Snapshot**. Choose a fixed origin. Enable Wi-Fi and system Location, tap your spot
    or type its X/Y coordinates in metres, then **Scan here**. Grant precise
    location for the Android Wi-Fi scan. The app does not read GPS.
 2. Walk to another known spot and move the crosshair before each scan.
@@ -38,10 +72,10 @@ or starts scanning at launch. Use the map name to open another floor.
 3. Move again and choose **Locate phone**. This compares a new scan with
    the saved Wi-Fi patterns on the selected floor. A gold ring marks the
    best matching surveyed spot. A weak, ambiguous or stale scan gives no
-   position. The result is a snapshot, not an exact coordinate. A fresh
+   position. The result is an approximate surveyed spot. A fresh
    query never adds readings, coordinates or a route to the saved map.
-4. For repeat measurements check **Repeat every 35 s** before tapping
-   **Locate phone**. This requests foreground scans until **Stop locating**
+4. **Repeat every 35 s** is selected by default. Uncheck it for a single
+   result. Repeated scans run in the foreground until **Stop locating**
    or leaving the map. The phone marker expires after 35 seconds or sooner
    when a new lookup starts. Android may throttle requests, especially just
    after calibration. It normally permits four foreground scans in two minutes.
@@ -201,7 +235,9 @@ contain personal names and IP addresses. Keep source files private.
 Map a floor or room
 ------------------------
 
-* **Manual.** Open **Wi-Fi map**, choose a fixed origin and tap your location
+* **Continuous.** Mark the start and end of each straight leg as described
+  above. Estimated positions are labelled and kept out of calibration.
+* **Manual.** Choose **Snapshot**, choose a fixed origin and tap your location
   on the grid, or enter X and Y in metres. Tap **Mark signal** for the latest
   connected Wi-Fi reading. **Scan here** requests a fresh scan of nearby
   radios. Android can throttle these scans. Manual readings save automatically.
@@ -280,6 +316,11 @@ in the background.
 Physical-device acceptance checklist
 -----------------------------------------
 
+* Walk a measured rectangle with a stop halfway along a side. Check step
+  counts, radio changes and timing against known positions. Repeat using
+  the time fallback. Compare both routes with stationary snapshots and
+  report the errors separately. Check that the graph stops in background,
+  unconfirmed legs pause and reopening a map preserves confirmed layers.
 * Verify a cold launch opens Wi-Fi without requesting the camera. Scan the
   same three or more radios at multiple known reference points. Run separate
   test scans on the same handset at and between the points. Record misses,
@@ -315,6 +356,7 @@ References
 * `Android network callbacks <https://developer.android.com/reference/android/net/ConnectivityManager.NetworkCallback>`_
 * `Android network binding <https://developer.android.com/reference/android/net/Network#openConnection(java.net.URL)>`_
 * `Cloudflare speed test endpoint <https://github.com/cloudflare/speedtest>`_
+* `Android motion sensors <https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion>`_
 * `Android scanning and limits <https://developer.android.com/develop/connectivity/wifi/wifi-scan>`_
 * `Extender placement and wireless hops <https://www.tp-link.com/ca/support/faq/3889/>`_
 * `Android network service discovery <https://developer.android.com/reference/android/net/nsd/NsdManager>`_

@@ -39,7 +39,11 @@ final class SignalMapView extends View {
     private double cursorX, cursorY, cx, cy, cz, lowX, highX, lowY, highY, lowZ, highZ;
     private double phoneX = Double.NaN, phoneY = Double.NaN;
     private double sx, sy, zoom = 1, unit = 1, yaw = -0.5, tilt = 0.65, co, si, up, forward;
-    private boolean threeD, moved;
+    private boolean threeD, moved, walked;
+    private double originX = Double.NaN, originY = Double.NaN;
+
+    void walked(boolean value) { walked = value; }
+    void origin(double x, double y) { originX = x; originY = y; }
     private Bitmap heat;
     private volatile SignalField pending;
 
@@ -156,6 +160,7 @@ final class SignalMapView extends View {
         for (float[] p : cloud) include(p[0], p[1], p[2]);
         if (hasPhone()) include(phoneX, phoneY, 0);
         else if (!threeD && hasCursor()) include(cursorX, cursorY, 0);
+        if (Double.isFinite(originX)) include(originX, originY, 0);
         if (lowX > highX) include(0, 0, 0);
         cx = (lowX + highX) / 2;
         cy = (lowY + highY) / 2;
@@ -220,6 +225,7 @@ final class SignalMapView extends View {
             detail = String.format(Locale.ROOT, "%s %.1f dBm · X %.1f  Y %.1f", label, power, mx, my)
                 + (threeD ? String.format(Locale.ROOT, "  Z %.1f", mz) : "") + " m";
         }
+        if (walked && Double.isFinite(power)) detail += " · Estimated XY";
         Toast.makeText(getContext(), detail, Toast.LENGTH_SHORT).show();
     }
 
@@ -305,7 +311,13 @@ final class SignalMapView extends View {
             if (hasPhone()) {
                 phoneMarker(c, px(phoneX, phoneY), py(phoneX, phoneY, 0));
             } else {
-                if (Double.isFinite(field.angle)) {
+                if (Double.isFinite(originX) && hasCursor()) {
+                    pen.setColor(GOLD);
+                    pen.setStrokeWidth(2 * d);
+                    c.drawLine(px(originX, originY), py(originX, originY, 0),
+                        px(cursorX, cursorY), py(cursorX, cursorY, 0), pen);
+                    c.drawCircle(px(originX, originY), py(originX, originY, 0), 5 * d, pen);
+                } else if (Double.isFinite(field.angle)) {
                     arrow(c, px(field.last.x, field.last.y), py(field.last.x, field.last.y, 0));
                 }
                 if (hasCursor()) cursor(c, px(cursorX, cursorY), py(cursorX, cursorY, 0));
@@ -456,6 +468,8 @@ final class SignalMapView extends View {
         String note = "Dots measured   ·   Shading estimated";
         if (threeD) note = cloud.isEmpty()
             ? "Signal samples   ·   Z is height" : "Signal dots   ·   Gray camera points";
+        if (walked) note = "Measured Wi-Fi   ·   Estimated positions";
+        if (Double.isFinite(originX)) note = "Gold start   ·   Tap to mark the end";
         if (hasPhone() && !area.contains(px(phoneX, phoneY), py(phoneX, phoneY, 0))) {
             note = "Phone off screen · Double tap to fit";
             pen.setColor(GOLD);

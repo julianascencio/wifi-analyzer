@@ -54,6 +54,56 @@ heuristics. A wall, reflection, change of phone orientation or delayed radio
 update may change the result. The arrow cannot identify the transmitter or
 geographic north.
 
+.. _walk-placement:
+
+Continuous Wi-Fi walks
+-----------------------------
+
+**Evidence.** Each leg starts with the connected radio if available.
+The phone listens for network callbacks and polls the latest reported
+connection approximately every second. It keeps changes in radio ID,
+frequency or RSSI and the first valid reading after a disconnect. Android
+does not timestamp this RSSI, so observation time is when the app received
+it. During a walk the phone requests nearby scans no more often than
+every 35 s and listens for fresh system results. It rejects failed scans,
+repeated or older timestamps for each radio and frequency, observations
+before the leg, future timestamps and results more than 15 s old.
+Observation times for these scans come from Android's elapsed clock.
+The chart can display a held value without adding extra observations.
+
+**Position model.** Mark both ends of a straight segment. A simple
+accelerometer peak detector helps estimate progress. The magnitude is
+smoothed with weight dt / (600 ms + dt). A peak must exceed this baseline
+by at least 1.15 m/s². A dip greater than 0.25 m/s² below baseline rearms
+the detector. Peaks less than 300 ms apart are ignored. A sensor gap over
+500 ms resets the baseline. No raw accelerometer samples are saved.
+
+For 3 to 1,500 detected steps the fraction of progress at a reading is
+completed steps divided by total steps. Otherwise use elapsed time divided
+by leg duration. The estimated position is start + fraction × (end − start)
+in local metres. Both methods assume a straight path. The first assumes
+equal strides and holds position during detected pauses. The second assumes
+constant speed. Handling the phone, missed steps, late Wi-Fi updates and
+incorrect anchors can shift the result. These are uncalibrated estimates.
+There is no heading, stride-length or distance inference from radio power.
+
+**Storage.** The app stores confirmed legs separately from manual readings.
+The private version 2 map adds a placement byte to each row and reads
+version 1 maps as direct entries. A version 1 CSV keeps measured RSSI in
+the evidence field. The source identifies the estimated XY method and radio
+acquisition, for example ``android-walk-steps-link-v1`` or
+``android-walk-time-scan-v1``. The PLY header flags estimated walk
+positions. Estimated coordinates never enter the phone location references.
+
+**Synthetic example.** Walk from (0, 0) to (6, 0) in 10 seconds. A reading
+after two of six equal steps at second 5 is placed at (2, 0) by steps or
+(3, 0) by time. Exercise synthetic walks, filtering and storage from the
+Android project directory with the following command.
+
+.. code-block:: bash
+
+    gradle :app:testDebugUnitTest --tests '*Walk*Test' --tests '*StepPeaksTest'
+
 .. _wifi-fingerprint:
 
 Locating the scanning phone
@@ -62,8 +112,8 @@ Locating the scanning phone
 The default map uses the phone's foreground Android Wi-Fi observations.
 A fingerprint is a set of median dBm readings at an exact surveyed X/Y on
 one Wi-Fi floor. The phone groups each radio by its salted BSSID and centre
-frequency. Only fresh nearby scans form references. Connected-link readings
-and camera maps are excluded. The displayed heatmap remains a single
+frequency. Only fresh nearby scans recorded at manual reference spots
+form references. Walks, connected-link readings and camera maps are excluded. The displayed heatmap remains a single
 radio layer. Location compares separate radio readings across layers.
 
 For a new scan the app compares the same radio and frequency at each spot.
