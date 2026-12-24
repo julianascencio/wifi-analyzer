@@ -23,6 +23,8 @@ final class SignalMapView extends View {
     interface PickListener { void pick(double x, double y); }
 
     private static final int PAPER = 0xff102d43, LIGHT = 0xffc7dae3, WHITE = 0xffffffff;
+    private static final int GOLD = 0xffffce66;
+    private static final String PHONE_LABEL = "Phone · estimate";
     private static final int[] PALETTE = {0xffff7e75, 0xffffb16d, 0xfff8dd72, 0xff84e8b3, 0xff2bdcca};
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF area = new RectF(), box = new RectF();
@@ -35,6 +37,7 @@ final class SignalMapView extends View {
     private List<float[]> cloud = Collections.emptyList();
     private float[] projected = new float[0];
     private double cursorX, cursorY, cx, cy, cz, lowX, highX, lowY, highY, lowZ, highZ;
+    private double phoneX = Double.NaN, phoneY = Double.NaN;
     private double sx, sy, zoom = 1, unit = 1, yaw = -0.5, tilt = 0.65, co, si, up, forward;
     private boolean threeD, moved;
     private Bitmap heat;
@@ -97,6 +100,19 @@ final class SignalMapView extends View {
 
     void setPickListener(PickListener listener) { this.listener = listener; }
 
+    /** A temporary match on the survey grid. It never becomes a field observation. */
+    void phone(double x, double y) {
+        phoneX = x;
+        phoneY = y;
+        describe();
+        if (!moved) fit();
+        invalidate();
+    }
+
+    private boolean hasPhone() {
+        return !threeD && Double.isFinite(phoneX) && Double.isFinite(phoneY);
+    }
+
     void show(SignalField next, List<float[]> geometry, double x, double y) {
         cursorX = x;
         cursorY = y;
@@ -127,7 +143,9 @@ final class SignalMapView extends View {
 
     private void describe() {
         String mode = threeD ? "3D survey. Drag to rotate. " : "Signal map. Tap to position, drag to pan. ";
-        setContentDescription(mode + field.samples.size() + " signal readings. " + field.direction()
+        String guidance = hasPhone() ? String.format(Locale.ROOT,
+            "Estimated phone position at X %.1f, Y %.1f metres.", phoneX, phoneY) : field.direction();
+        setContentDescription(mode + field.samples.size() + " signal readings. " + guidance
             + " Long press to inspect. Pinch to zoom. Double tap to fit.");
     }
 
@@ -136,7 +154,8 @@ final class SignalMapView extends View {
         highX = highY = highZ = Double.NEGATIVE_INFINITY;
         for (SignalField.Sample p : field.samples) include(p.x, p.y, p.height);
         for (float[] p : cloud) include(p[0], p[1], p[2]);
-        if (!threeD && hasCursor()) include(cursorX, cursorY, 0);
+        if (hasPhone()) include(phoneX, phoneY, 0);
+        else if (!threeD && hasCursor()) include(cursorX, cursorY, 0);
         if (lowX > highX) include(0, 0, 0);
         cx = (lowX + highX) / 2;
         cy = (lowY + highY) / 2;
@@ -283,10 +302,14 @@ final class SignalMapView extends View {
             }
         } else {
             for (SignalField.Spot p : field.spots) dot(c, px(p.x, p.y), py(p.x, p.y, 0), p.power);
-            if (Double.isFinite(field.angle)) {
-                arrow(c, px(field.last.x, field.last.y), py(field.last.x, field.last.y, 0));
+            if (hasPhone()) {
+                phoneMarker(c, px(phoneX, phoneY), py(phoneX, phoneY, 0));
+            } else {
+                if (Double.isFinite(field.angle)) {
+                    arrow(c, px(field.last.x, field.last.y), py(field.last.x, field.last.y, 0));
+                }
+                if (hasCursor()) cursor(c, px(cursorX, cursorY), py(cursorX, cursorY, 0));
             }
-            if (hasCursor()) cursor(c, px(cursorX, cursorY), py(cursorX, cursorY, 0));
         }
         c.restore();
         if (threeD) axes(c);
@@ -319,6 +342,37 @@ final class SignalMapView extends View {
         c.drawCircle(x, y, radius + d, pen);
         pen.setColor(colour(dbm));
         c.drawCircle(x, y, radius, pen);
+    }
+
+    private void phoneMarker(Canvas c, float x, float y) {
+        if (!area.contains(x, y)) return;
+        // A hollow ring leaves the selected radio's measured colour visible at the centre.
+        pen.setStyle(Paint.Style.STROKE);
+        pen.setColor(PAPER);
+        pen.setStrokeWidth(6 * d);
+        c.drawCircle(x, y, 10 * d, pen);
+        pen.setColor(GOLD);
+        pen.setStrokeWidth(3 * d);
+        c.drawCircle(x, y, 10 * d, pen);
+        pen.setStyle(Paint.Style.FILL);
+
+        pen.setTextSize(12 * d);
+        float width = pen.measureText(PHONE_LABEL) + 35 * d;
+        if (area.width() < width + 8 * d || area.height() < 98 * d) return;
+        float left = Math.max(4 * d, Math.min(x - width / 2, area.right - width - 4 * d));
+        float sign = y - area.top >= 49 * d ? -1 : 1;
+        float middle = y + sign * 32 * d;
+        pen.setStrokeWidth(2 * d);
+        c.drawLine(x, y + sign * 10 * d, Math.max(left + 10 * d, Math.min(x, left + width - 10 * d)),
+            middle - sign * 11 * d, pen);
+        c.drawRoundRect(left, middle - 12 * d, left + width, middle + 12 * d, 12 * d, 12 * d, pen);
+        pen.setColor(PAPER);
+        pen.setStyle(Paint.Style.STROKE);
+        pen.setStrokeWidth(1.5f * d);
+        c.drawRoundRect(left + 10 * d, middle - 6 * d, left + 18 * d, middle + 6 * d, 2 * d, 2 * d, pen);
+        pen.setStyle(Paint.Style.FILL);
+        c.drawCircle(left + 14 * d, middle + 3.5f * d, d, pen);
+        c.drawText(PHONE_LABEL, left + 24 * d, middle - (pen.ascent() + pen.descent()) / 2, pen);
     }
 
     private void cursor(Canvas c, float x, float y) {
@@ -402,6 +456,10 @@ final class SignalMapView extends View {
         String note = "Dots measured   ·   Shading estimated";
         if (threeD) note = cloud.isEmpty()
             ? "Signal samples   ·   Z is height" : "Signal dots   ·   Gray camera points";
+        if (hasPhone() && !area.contains(px(phoneX, phoneY), py(phoneX, phoneY, 0))) {
+            note = "Phone off screen · Double tap to fit";
+            pen.setColor(GOLD);
+        }
         c.drawText(note, w / 2, h - 7 * d, pen);
         pen.setTextAlign(Paint.Align.LEFT);
     }

@@ -241,7 +241,10 @@ public final class PathActivity extends Activity {
     }
 
     void openPerson() { startActivity(new Intent(this, PersonActivity.class)); }
-    void openMap() { startActivity(new Intent(this, WalkActivity.class)); }
+    void openMap() {
+        startActivity(new Intent(this, WalkActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
     void openDevices() { startActivity(new Intent(this, DevicesActivity.class)); }
     void openSurvey() { startActivity(new Intent(this, MainActivity.class)); }
     void wifiSettings() { settings(new Intent(Settings.ACTION_WIFI_SETTINGS)); }

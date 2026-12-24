@@ -19,6 +19,42 @@ CI installs Gradle and the repository has no wrapper.
     gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
+Wi-Fi map and phone location
+--------------------------------
+
+The app starts on **Wi-Fi map**. It opens the last Wi-Fi floor even if
+the previous session ended on a camera scan. It never turns on the camera
+or starts scanning at launch. Use the map name to open another floor.
+
+1. Choose a fixed origin. Enable Wi-Fi and system Location, tap your spot
+   or type its X/Y coordinates in metres, then **Scan here**. Grant precise
+   location for the Android Wi-Fi scan. The app does not read GPS.
+2. Walk to another known spot and move the crosshair before each scan.
+   Scan at least three locations 1 m apart or more where the same three
+   or more access point radios are visible. For a modem, Wavlink and
+   apartment extender, try the hall, doorway and living room. Choose
+   positions where all three radios can be heard. They can share a name.
+   Repeating a spot refines its median and does not add another position.
+3. Move again and choose **Locate phone**. This compares a new scan with
+   the saved Wi-Fi patterns on the selected floor. A gold ring marks the
+   best matching surveyed spot. A weak, ambiguous or stale scan gives no
+   position. The result is a snapshot, not an exact coordinate. A fresh
+   query never adds readings, coordinates or a route to the saved map.
+4. For repeat measurements check **Repeat every 35 s** before tapping
+   **Locate phone**. This requests foreground scans until **Stop locating**
+   or leaving the map. The phone marker expires after 35 seconds or sooner
+   when a new lookup starts. Android may throttle requests, especially just
+   after calibration. It normally permits four foreground scans in two minutes.
+5. For a single result, tap **Resume mapping** or pick a spot on the grid
+   to return to the survey. **Mark signal** records only the connected radio
+   and cannot establish a location pattern. A heatmap of a single radio can
+   still be useful when too few radios are visible for location.
+
+Only this handset can be located with the Wi-Fi map. The map cannot identify
+others, track someone without a participating phone or detect people through
+walls. Use a separate map per level. Recalibrate if the equipment moves.
+See :ref:`wifi-fingerprint` for the method and limitations.
+
 .. _phone-path:
 
 Find where speed falls
@@ -27,7 +63,7 @@ Find where speed falls
 1. Enable system Location and Wi-Fi, grant precise location while using the app,
    and use a direct Wi-Fi connection without a VPN. Android uses this permission
    for access point (AP) details. The app does not read GPS.
-2. Stand beside the fiber modem and connect directly to it. Tap **Test Main modem**.
+2. Tap **Speed tests**, connect to the fiber modem and tap **Test Main modem**.
    Stay still, keep the app open and wait for three results. Uncheck **3 runs**
    for a single run. Tests start only when you tap the test button.
 3. Move beside the Wavlink, connect to it, and select **Wavlink**. Check the live
@@ -92,9 +128,13 @@ Privacy and export
 Speed tests require Internet access. Cloudflare sees normal web
 request metadata including the public IP address. Only requested byte counts
 are passed in the query. Results, location labels, AP identifiers and scan
-data are never uploaded by the app. Speed tests and signal maps share a random salt for matching
-radio labels. Resetting speed tests rotates it. Old maps remain readable, but
-new readings use new identifiers. Offline surveys have a separate salt. SSIDs and raw BSSIDs are never saved. Exports can still reveal
+data are never uploaded by the app. New Wi-Fi maps initially share a random
+salt with speed tests for matching radio labels. Each saved floor retains
+its salt so a speed reset preserves its calibration. Resetting speed tests
+rotates the salt for new speed results and new maps. Those speed results no
+longer label radios on older floors. A previous salt lost before this update
+cannot be recovered. Offline surveys have a separate salt. SSIDs and raw
+BSSIDs are never saved. Exports can still reveal
 sensitive times, positions and pseudonyms. Clearing local data leaves exported
 copies untouched.
 
@@ -107,7 +147,7 @@ takes the separate signal survey CSV.
 Offline signal survey
 -------------------------
 
-Tap **Signal survey** to open the existing Android scan collector. Use a manual
+Tap **Speed tests → Signal survey** to open the existing Android scan collector. Use a manual
 origin because GPS is often unsuitable for room-scale positioning. A browser
 does not expose Android's nearby Wi-Fi scan API.
 
@@ -161,9 +201,9 @@ contain personal names and IP addresses. Keep source files private.
 Map a floor or room
 ------------------------
 
-* **Manual.** Open **Signal map**, choose a fixed origin and tap your location
+* **Manual.** Open **Wi-Fi map**, choose a fixed origin and tap your location
   on the grid, or enter X and Y in metres. Tap **Mark signal** for the latest
-  connected Wi-Fi reading. **Scan nearby APs** requests a fresh scan of nearby
+  connected Wi-Fi reading. **Scan here** requests a fresh scan of nearby
   radios. Android can throttle these scans. Manual readings save automatically.
 * **Camera.** Choose **Scan room**, give the room a name and tap **Continue**
   then **Start walk**. Use Google Play Services for AR on a compatible phone.
@@ -240,6 +280,12 @@ in the background.
 Physical-device acceptance checklist
 -----------------------------------------
 
+* Verify a cold launch opens Wi-Fi without requesting the camera. Scan the
+  same three or more radios at multiple known reference points. Run separate
+  test scans on the same handset at and between the points. Record misses,
+  false matches and distance to each selected spot. Repeat after changing
+  orientation and after a speed reset. Confirm that lookup never changes saved
+  samples and stops on leaving the screen.
 * Deny access, grant approximate only, disable system Location, then restore it.
   Verify the app explains how to recover and never invents an AP.
 * Check the AP label against known associations on a modem and two repeaters.

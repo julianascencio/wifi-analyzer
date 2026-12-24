@@ -1,8 +1,8 @@
 # Wi-Fi Analyzer for Android
 
-Compare Internet downloads beside a fiber modem, Wavlink and apartment
-extenders. Map signal strength on foot, view saved client routes and inspect
-3D room scans. **Signal survey** remains available for offline collection.
+The app starts on a Wi-Fi map. Map nearby signal levels and estimate this
+phone’s position without camera access. **Speed tests**, **Devices** and
+optional camera tools are available from the same screen.
 Java, Android 8+, SDK 35, JDK 17, Gradle 8.11.1 and Android Gradle Plugin 8.9.2.
 
 ## Install
@@ -24,11 +24,31 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Open this directory in Android Studio or use the pinned Gradle version above.
 No wrapper is included. This is a development APK.
 
-## Try it on your network
+## Start with Wi-Fi
+
+1. Enable Wi-Fi and system Location. Grant precise location for Wi-Fi
+   scanning when prompted. On **Floor 1**, choose a fixed origin. Tap a
+   position on the grid or enter X and Y in metres, then **Scan here**.
+2. Walk to another known location, set its position, and scan again. For
+   phone location use at least three spots 1 m or more apart with at least
+   three common radios. For a useful heatmap cover the area in both axes.
+3. Move with the same phone and tap **Locate phone**. A gold marker shows
+   the nearest matching saved spot. An ambiguous scan leaves the marker off.
+   The query is never added to your survey. The optional **Repeat every 35 s**
+   setting works while the map is open. Android may throttle scans.
+4. Choose **Resume mapping** or tap a new survey point after a single fix.
+   Use **Stop locating** to end repeated scans. Change floors via the map
+   name. On the next launch the app prefers the last Wi-Fi floor.
+
+This estimates the scanning phone's position. It cannot locate someone
+without the phone or reveal walls from signal strength. The camera tools
+remain separate. See the [method and synthetic example](../../docs/methods.rst).
+
+## Try a speed comparison
 
 1. Enable Wi-Fi and Location, turn off VPN and allow precise location while
    using the app. No GPS coordinates are collected.
-2. Connect directly to the primary router and tap **Test Main modem**.
+2. Open **Speed tests**, connect to the primary router and tap **Test Main modem**.
    Three HTTPS downloads give a median. Uncheck **3 runs** for one test.
 3. Connect to the repeater. Make sure the live AP label changed. Tap
    **Wavlink** in the list, then **Test Wavlink**.
@@ -49,7 +69,7 @@ Verify these connections in the equipment settings.
 
 ## See one person in the room
 
-Open **Person view** on the home screen. The moving **SIMULATED** example
+Scroll to **Optional camera tools → Person view**. The moving **SIMULATED** example
 needs no camera, Wi-Fi or AR support. The gold marker on the torso matches
 the marker on the plan. **Pause demo** freezes the readings.
 
@@ -61,13 +81,13 @@ returns to the example. Leaving live mode clears the observations.
 
 Google ML Kit estimates a pose on device. Supported phones use ARCore
 Depth for distance. Depth can lag or pick up the wall behind someone.
-The top view is relative to the phone, separate from saved maps. There
-is no person identification, tracking through walls or Wi-Fi localization.
+The top view is relative to the phone, separate from saved maps. This
+camera mode uses neither identity matching nor Wi-Fi for positioning.
 See the [protocol and data handling](../../docs/mobile.rst).
 
 ## Walk a room
 
-Choose **Signal map → Scan room → Continue → Start walk**. Use Google Play
+Choose **Scan room → Continue → Start walk** under optional camera tools. Use Google Play
 Services for AR on a [supported device](https://developers.google.com/ar/devices).
 Allow camera access, move slowly in a broad loop, then tap **Save map**.
 Drag to rotate the 3D view. Switch to **2D** for the coverage map. An arrow
@@ -76,7 +96,7 @@ It points toward stronger readings relative to the map. The phone cannot
 determine a transmitter's location from this evidence.
 
 Without camera tracking, tap positions on the grid and choose **Mark signal**.
-Use **Scan nearby APs** to compare multiple radios, subject to Android scan
+Use **Scan here** to compare multiple radios, subject to Android scan
 limits. Use a separate map per floor. The layer selector separates connected
 readings from scans. **Export** offers a survey CSV and a 3D PLY point cloud.
 

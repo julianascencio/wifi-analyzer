@@ -54,6 +54,42 @@ heuristics. A wall, reflection, change of phone orientation or delayed radio
 update may change the result. The arrow cannot identify the transmitter or
 geographic north.
 
+.. _wifi-fingerprint:
+
+Locating the scanning phone
+---------------------------------
+
+The default map uses the phone's foreground Android Wi-Fi observations.
+A fingerprint is a set of median dBm readings at an exact surveyed X/Y on
+one Wi-Fi floor. The phone groups each radio by its salted BSSID and centre
+frequency. Only fresh nearby scans form references. Connected-link readings
+and camera maps are excluded. The displayed heatmap remains a single
+radio layer. Location compares separate radio readings across layers.
+
+For a new scan the app compares the same radio and frequency at each spot.
+A radio with conflicting query frequencies is ignored. Duplicate readings
+of a radio use the median. Each candidate needs at least three distinct
+matching radio IDs. Missing radios are ignored. The score is the root mean
+square of the matched dBm differences. The best spot must have at least two
+comparable alternatives, with the three spots pairwise at least 1 m apart.
+The best score must be at most 8 dB and at least 3 dB better than the
+runner-up. The app returns that surveyed point, with no extrapolation.
+These thresholds are heuristics. Scores are not distances or probabilities.
+Similar layouts, shared hardware, moving access points, channel changes,
+phone orientation and different sets of visible radios can yield incorrect
+matches or no match. A match does not establish that the phone is on the
+chosen floor or even inside the surveyed area.
+
+**Synthetic example.** Three positions have median signals (−42, −65, −81),
+(−65, −43, −63) and (−84, −64, −41) dBm on the same three radios. A query
+of (−63, −45, −63) dBm returns the middle spot at (4, 2) m. These are
+invented readings. From the Android project directory, reproduce this and
+the rejection cases with the following command.
+
+.. code-block:: bash
+
+    gradle :app:testDebugUnitTest --tests '*WifiFingerprintTest'
+
 ARCore camera walks
 ------------------------
 

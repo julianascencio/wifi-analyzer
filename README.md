@@ -24,7 +24,14 @@ No network connection, router credentials or hardware is needed for the demo.
 
 ## Android app
 
-[Wi-Fi Analyzer](apps/android/README.md) runs on Android 8+. Use **Compare stops**
+[Wi-Fi Analyzer](apps/android/README.md) runs on Android 8+ and opens on the **Wi-Fi map**.
+Tap your location on the grid, then **Scan here** to measure nearby radios
+without a camera. Repeat at three or more known spots at least 1 m apart with
+three common radios. **Locate phone** compares a fresh scan to these spots
+and marks the closest clear match. This locates only the scanning phone.
+The app cannot detect a person elsewhere from ordinary signal strength.
+
+Open **Speed tests** and use **Compare stops**
 to check a fiber modem, a Wavlink repeater and one or more apartment extenders.
 Stand beside each device, confirm the phone has switched access points, select
 the stop and tap **Test**. The app compares real HTTPS downloads separately
@@ -37,7 +44,7 @@ manual assumption. It cannot see the repeater's upstream connection.
 * **Devices** finds advertised local services on Android 13+, imports router
   client snapshots and draws the saved modem, repeater and apartment layout.
   Verify assumed uplinks in each device's admin interface.
-* **Signal map** displays per-radio heatmaps and an arrow toward stronger
+* **Wi-Fi map** displays per-radio heatmaps and an arrow toward stronger
   coverage when readings support it. Mark points manually or choose **Scan
   room** on a compatible ARCore phone to see camera geometry and Wi-Fi
   readings together in 3D. Export a selected layer as CSV or PLY.
@@ -46,7 +53,7 @@ manual assumption. It cannot see the repeater's upstream connection.
   Where ARCore depth supports an estimate, a gold dot shows their position
   relative to the phone. This view cannot see through walls. It does not
   use Wi-Fi sensing or save images, poses or locations.
-* **Signal survey** opens the offline X/Y collector. It keeps its original
+* **Speed tests → Signal survey** opens the offline X/Y collector. It keeps its original
   `wifi-survey.csv` format for the Python report. The speed test exports a
   separate `wifi-path.csv`. Review both before sharing.
 * The Android CI job runs lint and JVM tests and builds a debug APK. See the

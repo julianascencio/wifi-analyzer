@@ -215,6 +215,28 @@ final class WalkStore {
         return result;
     }
 
+    /** Migrate the previous single map preference without opening a room scan on cold start. */
+    static String wifiHome(List<WalkStore> maps, String selected) {
+        String fallback = null;
+        for (WalkStore map : maps) {
+            if (map.camera) continue;
+            if (map.id().equals(selected)) return selected;
+            if (fallback == null) fallback = map.id();
+        }
+        return fallback;
+    }
+
+    /** Prefer a nearby scan on launch over a one-off connected reading. */
+    Reading wifiLayer() {
+        Reading mostRecent = last();
+        if (camera) return mostRecent;
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            Reading r = rows.get(i);
+            if (r.nearby) return r;
+        }
+        return mostRecent;
+    }
+
     static WalkStore load(Context context, String id) throws IOException {
         return read(path(context, id), false);
     }

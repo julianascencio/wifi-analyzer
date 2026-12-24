@@ -20,6 +20,30 @@ public class WalkStoreTest {
         return new WifiMonitor.Link(null, "sample", "02:00:00:00:00:ab", mhz, dbm, 100);
     }
 
+    @Test public void coldLaunchAvoidsCameraMapsAndRestoresTheSelectedFloor() throws Exception {
+        WalkStore camera = newWalk(true);
+        WalkStore first = new WalkStore(new File("first.walk"), "First", false, 4000);
+        WalkStore second = new WalkStore(new File("second.walk"), "Second", false, 2000);
+        java.util.List<WalkStore> maps = java.util.Arrays.asList(camera, first, second);
+        assertEquals(first.id(), WalkStore.wifiHome(maps, null));
+        assertEquals(first.id(), WalkStore.wifiHome(maps, camera.id()));
+        assertEquals(first.id(), WalkStore.wifiHome(maps, "removed"));
+        assertEquals(second.id(), WalkStore.wifiHome(maps, second.id()));
+        assertNull(WalkStore.wifiHome(java.util.Collections.singletonList(camera), camera.id()));
+    }
+
+    @Test public void wifiFloorPrefersNearbyScanEvenAfterConnectedQuickMark() throws Exception {
+        WalkStore map = newWalk(false);
+        assertNull(map.wifiLayer());
+        map.sample(0, 0, 0, link(5180, -70));
+        assertSame(map.last(), map.wifiLayer());
+        map.scan(0, 1, SurveyRow.apId("example", "other"), 2412, -48, 1234L);
+        var scan = map.last();
+        map.sample(0, 2, 0, link(5180, -65));
+        assertSame(scan, map.wifiLayer());
+        assertTrue(map.wifiLayer().nearby);
+    }
+
     @Test public void manualScanIsolatedByRadioChannelAndMethod() throws Exception {
         WalkStore map = newWalk(false);
         WifiMonitor.Link a = link(2412, -60);
