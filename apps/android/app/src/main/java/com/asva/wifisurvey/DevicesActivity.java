@@ -15,16 +15,19 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.RouteInfo;
-import android.net.nsd.NsdManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.ProgressBar;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -49,13 +52,21 @@ public final class DevicesActivity extends Activity {
     private static final int WHITE = 0xffffffff, MINT = 0xff79ecc8, AMBER = 0xff91430c;
     private static final int CSV = 21;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Map<String, Client> observed = new LinkedHashMap<>();
+    private final DeviceSightings observed = new DeviceSightings();
+    private CheckBox ping;
+    private ProgressBar progress;
+    private TextView scope, gatewayResult;
+    private String gateway;
+    private long began;
+    private boolean completed;
     private DeviceInventory saved = new DeviceInventory();
-    private ServiceDiscovery discovery;
+    private DeviceDiscovery discovery;
     private Network network;
     private LinkAddress phone;
     private SharedPreferences prefs;
-    private LinearLayout results;
+    private LinearLayout results, sightings, peers;
+    private TextView peerCount;
+    private final Map<String, LinearLayout> displayed = new LinkedHashMap<>();
     private TextView detail, status, route;
     private WifiMonitor radio;
     private PathHistory history;
@@ -82,6 +93,7 @@ public final class DevicesActivity extends Activity {
         LinearLayout hero = panel(page, INK);
         text(hero, "CURRENT WI-FI   /   IPv4", 13, MINT, true);
         detail = text(hero, "", 17, WHITE, true);
+        gatewayResult = text(hero, "", 13, MINT, false);
         route = text(hero, "", 14, 0xffc7dae3, false);
         SharedPreferences path = getSharedPreferences("path-v1", MODE_PRIVATE);
         String salt = path.getString("salt", "");
@@ -94,11 +106,32 @@ public final class DevicesActivity extends Activity {
                 history = null;
             }
         }
+        ping = new CheckBox(this);
+        ping.setText(R.string.devices_ping);
+        ping.setTextColor(INK);
+        ping.setChecked(state == null || state.getBoolean("ping", true));
+        ping.setMinHeight(dp(48));
+        if (Build.VERSION.SDK_INT < 29) ping.setVisibility(View.GONE);
+        page.addView(ping);
+        scope = text(page, "", 13, MUTED, false);
+        scope.setPadding(0, 0, 0, dp(9));
+        ping.setOnCheckedChangeListener((button, checked) -> checkNetwork());
         browse = action(page, getString(R.string.devices_find), this::toggle);
         browse.setTextColor(WHITE);
         browse.setBackground(round(GREEN));
-        text(page, "On your own Wi-Fi, find nearby devices advertising selected services. "
-            + "For a fuller list, import clients from the router.", 14, MUTED, false);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(25);
+        progress.setVisibility(View.GONE);
+        page.addView(progress);
+        status = text(page, "", 14, GREEN, true);
+        status.setPadding(0, dp(7), 0, dp(6));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        sightings = column();
+        page.addView(sightings);
+        peerCount = text(sightings, "", 18, INK, true);
+        text(sightings, "Tap a result to review and save it.", 13, MUTED, false);
+        peers = column();
+        sightings.addView(peers);
         LinearLayout tools = row(page);
         add = action(tools, "+ Device", () -> edit(null, false));
         importButton = action(tools, "Import CSV", this::choose);
@@ -106,8 +139,7 @@ public final class DevicesActivity extends Activity {
         for (Button b : new Button[]{add, importButton, links}) expand(b);
         Button graph = action(page, "View network map", this::showTree);
         graph.setBackground(round(0xffdeefe9));
-        status = text(page, "", 14, GREEN, true);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        action(page, "Missing devices?", this::help);
         results = column();
         page.addView(results);
         action(page, "Clear inventory", this::clear);
@@ -118,10 +150,33 @@ public final class DevicesActivity extends Activity {
         render();
     }
 
+    private void help() {
+        new AlertDialog.Builder(this).setTitle("Missing devices?")
+            .setMessage("1. Connect the phone to the main modem’s Wi-Fi. Avoid guest Wi-Fi or VPN. "
+                + "Wake another device on that Wi-Fi and run Find devices again.\n\n"
+                + "2. Repeat while connected to the Wavlink, then each apartment extender. "
+                + "A separate subnet or client isolation can hide devices. Save any results before switching Wi-Fi.\n\n"
+                + "3. Check the connected clients list on the modem and each extender. "
+                + "Import a router CSV to include devices that ignore discovery. "
+                + "This app cannot see which extender serves a device from its IP alone.")
+            .setNeutralButton("Wi-Fi settings", (d, w) -> {
+                try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
+                catch (ActivityNotFoundException missing) { status.setText(R.string.devices_settings); }
+            }).setPositiveButton("Done", null).show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("ping", ping.isChecked());
+    }
+
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             checkNetwork();
-            main.postDelayed(this, 2000);
+            if (discovery != null) {
+                progress.setProgress((int) ((SystemClock.elapsedRealtime() - began) / 1000));
+            }
+            main.postDelayed(this, discovery == null ? 2000 : 1000);
         }
     };
 
@@ -136,6 +191,7 @@ public final class DevicesActivity extends Activity {
         main.removeCallbacks(refresh);
         if (discovery != null || !observed.isEmpty()) {
             observed.clear();
+            completed = false;
             stop("Unsaved discovery results cleared.");
         }
         super.onStop();
@@ -150,33 +206,49 @@ public final class DevicesActivity extends Activity {
                 || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) active = null;
         LinkProperties lp = active == null ? null : cm.getLinkProperties(active);
         LinkAddress address = null;
-        String gateway = "Unknown";
+        String nextGateway = null;
         if (lp != null) {
             for (LinkAddress local : lp.getLinkAddresses()) {
                 if (local.getAddress() instanceof Inet4Address) { address = local; break; }
             }
             for (RouteInfo route : lp.getRoutes()) {
                 if (route.isDefaultRoute() && route.getGateway() instanceof Inet4Address) {
-                    gateway = route.getGateway().getHostAddress();
+                    nextGateway = route.getGateway().getHostAddress();
                     break;
                 }
             }
         }
-        if (!Objects.equals(network, active) || !Objects.equals(phone, address)) {
+        if (!Objects.equals(network, active) || !Objects.equals(phone, address)
+                || !Objects.equals(gateway, nextGateway)) {
             network = active;
             phone = address;
-            if (discovery != null || !observed.isEmpty()) {
+            gateway = nextGateway;
+            if (discovery != null || completed || !observed.isEmpty()) {
                 observed.clear();
+                completed = false;
                 stop("Network changed. Discover again.");
             }
         }
         phoneRoute();
         String info = phone == null ? "Connect to IPv4 Wi-Fi without VPN"
-            : "Phone  " + phone.getAddress().getHostAddress() + "\nGateway  " + gateway;
+            : "Phone  " + phone.getAddress().getHostAddress() + "\nGateway  "
+                + (gateway == null ? "Unknown" : gateway);
         if (!info.contentEquals(detail.getText())) detail.setText(info);
-        browse.setEnabled(phone != null && Build.VERSION.SDK_INT >= 33);
-        browse.setAlpha(browse.isEnabled() ? 1f : 0.5f);
-        if (Build.VERSION.SDK_INT < 33) browse.setText(R.string.devices_new_sdk);
+        boolean available = phone != null && phone.getPrefixLength() > 0 && phone.getPrefixLength() < 32;
+        HomeLink link = available ? new HomeLink(phone.getAddress(), phone.getPrefixLength()) : null;
+        browse.setEnabled(available || discovery != null);
+        browse.setAlpha(browse.isEnabled() ? 1f : .5f);
+        ping.setEnabled(discovery == null && link != null && link.canPing());
+        int count = link == null ? 0 : link.count();
+        String description;
+        if (!available) description = "Discovery needs a local IPv4 Wi-Fi network. Turn off VPN and retry.";
+        else {
+            String services = Build.VERSION.SDK_INT >= 33 ? "mDNS and SSDP" : "SSDP";
+            String extra = Build.VERSION.SDK_INT < 29 ? "." : count == 0 ? ". Ping requires a private home subnet."
+                : !ping.isChecked() ? "." : " plus one ping per local address (up to " + count + ").";
+            description = "Use only on Wi-Fi you manage. " + services + extra;
+        }
+        if (!description.contentEquals(scope.getText())) scope.setText(description);
     }
 
     private void phoneRoute() {
@@ -189,36 +261,78 @@ public final class DevicesActivity extends Activity {
     }
 
     private void toggle() {
-        if (discovery != null) { stop("Stopped. Showing advertisements seen so far."); return; }
+        if (discovery != null) {
+            stop("Stopped. Showing replies received so far.");
+            return;
+        }
         checkNetwork();
-        if (network == null || phone == null) return;
+        if (network == null || phone == null || !browse.isEnabled()) return;
         observed.clear();
-        render();
+        completed = false;
         browse.setText(R.string.devices_stop);
+        ping.setEnabled(false);
         status.setText(R.string.devices_listening);
-        discovery = new ServiceDiscovery(getSystemService(NsdManager.class), network, phone, client -> {
-            if (observed.size() < LIMIT && observed.putIfAbsent(client.ip, client) == null) render();
-        }, this::stop);
+        began = SystemClock.elapsedRealtime();
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        discovery = new DeviceDiscovery(this, network, phone, ping.isChecked(), this::sighting, this::finishSearch);
+        render();
         discovery.start();
+    }
+
+    private void finishSearch(String notice) {
+        checkNetwork();
+        if (discovery == null) return;
+        completed = true;
+        String summary = observed.size() == 0
+            ? "No other devices replied. Try the main modem’s Wi-Fi. Guest or extender isolation can hide devices."
+            : observed.size() == 1 ? "One other address replied." : observed.size() + " other addresses replied.";
+        if (!notice.isEmpty()) summary += "\n" + notice;
+        if (observed.size() >= LIMIT) summary += "\nShowing the first 256 addresses.";
+        stop(summary);
     }
 
     private void stop(String message) {
         if (discovery != null) discovery.stop();
         discovery = null;
         browse.setText(R.string.devices_find);
+        if (phone != null) ping.setEnabled(new HomeLink(phone.getAddress(), phone.getPrefixLength()).canPing());
+        progress.setVisibility(View.GONE);
         status.setText(message);
         render();
+    }
+
+    // Update only the affected card. Rebuilding the whole list for every reply
+    // can block the main thread long enough to miss service callbacks.
+    private void sighting(Client client, DeviceSightings.Source source) {
+        if (discovery == null || !observed.add(client, source, gateway)) return;
+        headings();
+        DeviceSightings.Seen peer = observed.get(client.ip);
+        if (peer != null) display(peer);
+    }
+
+    private void display(DeviceSightings.Seen peer) {
+        LinearLayout row = displayed.computeIfAbsent(peer.client.ip, ip -> panel(peers, WHITE));
+        row.removeAllViews();
+        card(row, peer.client, peer.evidence());
+    }
+
+    private void headings() {
+        String evidence = observed.gatewayEvidence();
+        gatewayResult.setVisibility(evidence.isEmpty() ? View.GONE : View.VISIBLE);
+        gatewayResult.setText(getString(R.string.devices_gateway, evidence));
+        sightings.setVisibility(observed.size() == 0 ? View.GONE : View.VISIBLE);
+        peerCount.setText(getString(R.string.devices_seen, observed.size()));
     }
 
     private void render() {
         phoneRoute();
         results.removeAllViews();
         for (Button b : new Button[]{add, importButton, links}) b.setEnabled(readable);
-        if (!observed.isEmpty()) {
-            text(results, "Seen this session  ·  " + observed.size() + " IPs", 18, INK, true);
-            text(results, "One advertised name per address. Tap to review and save.", 13, MUTED, false);
-            for (Client device : observed.values()) card(device, true);
-        }
+        headings();
+        displayed.clear();
+        peers.removeAllViews();
+        for (DeviceSightings.Seen peer : observed.values()) display(peer);
         text(results, "Saved inventory  ·  " + saved.clients.size(), 18, INK, true);
         if (!saved.clients.isEmpty()) text(results, saved.counts(), 14, GREEN, true);
         text(results, "Routes use saved assignments and the Wavlink → modem layout. "
@@ -226,17 +340,17 @@ public final class DevicesActivity extends Activity {
         if (saved.clients.isEmpty()) {
             text(panel(results, WHITE), "Add your first client or import a router CSV.", 15, INK, true);
         }
-        for (Client device : saved.clients.values()) card(device, false);
+        for (Client device : saved.clients.values()) card(panel(results, WHITE), device, null);
     }
 
-    private void card(Client device, boolean live) {
-        LinearLayout card = panel(results, WHITE);
+    private void card(LinearLayout card, Client device, String evidence) {
+        boolean live = evidence != null;
         text(card, device.label, 17, INK, true);
-        String source = live ? "Advertised" : device.imported ? "Router CSV" : "Manual";
+        String source = live ? evidence : device.imported ? "Router CSV" : "Manual";
         text(card, device.ip + "  ·  " + source, 14, MUTED, false);
         if (live) {
             boolean known = saved.clients.containsKey(device.ip);
-            text(card, known ? "Saved IP · verify identity" : "Unlisted IP · review", 14, known ? GREEN : AMBER, true);
+            if (known) text(card, "Saved IP · verify identity", 14, GREEN, true);
         } else {
             text(card, saved.trace(device.via), 15, device.via == UNKNOWN ? AMBER : GREEN, true);
             if (!device.vendor.isEmpty() || device.mbps >= 0) {
@@ -401,6 +515,7 @@ public final class DevicesActivity extends Activity {
                 saved = new DeviceInventory();
                 readable = true;
                 observed.clear();
+                completed = false;
                 stop("Inventory cleared.");
             }).setNegativeButton("Cancel", null).show();
     }

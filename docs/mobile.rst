@@ -199,12 +199,13 @@ Trace saved devices
 1. On a network you manage, open **Devices**. Check the phone and gateway
    addresses. If the phone matches exactly one recent test radio, the app
    shows its likely stop. The gateway alone cannot reveal transparent repeaters.
-2. Tap **Find devices on this Wi-Fi** on Android 13+. For 20 seconds the app
-   looks for Google Cast, AirPlay, IPP, HTTP and HomeKit announcements via
-   Android DNS-SD on the current Wi-Fi network. It keeps IPv4 results in the
-   phone's subnet and groups by IP. It does not open the advertised services.
-   Silent clients, isolation, separate subnets and network restrictions can
-   leave gaps. An empty result says nothing about total occupancy.
+2. Tap **Find devices on this Wi-Fi** and leave the screen open for up to
+   25 seconds. The app combines UPnP discovery (SSDP), local Wi-Fi ping
+   checks (Android 10+) and 18 types of advertised services (mDNS on
+   Android 13+). To omit ping, uncheck **Include a local ping check**
+   before starting. The search stays on this IPv4 Wi-Fi connection. Each
+   result lists its sources. Only distinct addresses count and the
+   gateway appears separately. See :ref:`device-evidence`.
 3. Tap a result to save an assignment or use **+ Device**. Unlisted addresses
    are flagged for review during discovery. Addresses can change hands.
    A saved match by IP alone cannot establish identity or current activity.
@@ -227,6 +228,15 @@ Trace saved devices
    apartment uses the Wavlink. An unknown parent disables that comparison.
    The Wavlink itself is assumed to connect to the modem. No router login,
    automatic uplink detection or per-client traffic monitoring is performed.
+
+**If the list is empty**, wake a known device and try a search with both
+phones or devices connected to the main modem. Avoid guest Wi-Fi and VPN.
+Save the results you need before changing networks. Repeat beside the
+Wavlink and on the apartment extender. A reply from the gateway alone
+indicates that the router responded. It cannot establish that the phone
+can reach other clients. Sleeping devices, a firewall, client isolation,
+separate subnets or private network restrictions can hide clients.
+**Missing devices?** opens this guidance and a shortcut to Wi-Fi settings.
 
 The inventory is one private list across networks. Discovery is foreground
 only. Use **Clear inventory** before changing properties. The inventory may
@@ -336,8 +346,10 @@ Physical-device acceptance checklist
   medians. Test distinct apartments. Reopen, export, cancel export and reset.
 * Scan at two positions, test throttling and check that Python imports the
   fresh observations. Confirm resetting one dataset leaves the other intact.
-* Verify against a known advertised printer or TV. Check discovery stops on
-  a network switch. Import the synthetic file, change an uplink and verify
+* Test one printer or TV, a ping-only device and one device known to
+  advertise several services. Compare results with each router's client
+  list. Check duplicate suppression, gateway-only feedback and the
+  ping opt-out. Check Stop, leaving the app and a network switch. Import the synthetic file, change an uplink and verify
   the map, speed advice and preservation of manual edits on reimport.
 * Repeat a measured loop on one radio. Check sparse and inconsistent walks
   suppress direction. Test camera denial, tracking loss, depth availability

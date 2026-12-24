@@ -1,6 +1,5 @@
 package com.asva.wifisurvey;
 
-import android.net.IpPrefix;
 import android.net.LinkAddress;
 import android.net.Network;
 import android.net.nsd.NsdManager;
@@ -8,121 +7,196 @@ import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import androidx.annotation.RequiresApi;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** Foreground list of locally advertised services. Never contacts a service's port. */
 final class ServiceDiscovery {
-    private static final String[] TYPES = {"_googlecast._tcp", "_airplay._tcp", "_ipp._tcp",
-        "_http._tcp", "_hap._tcp"};
+    // Limit outstanding NSD requests. Leave slots for resolution while browsing a batch.
+    private static final String[][] TYPES = {
+        {"_googlecast._tcp", "_airplay._tcp", "_ipp._tcp", "_http._tcp", "_hap._tcp", "_smb._tcp"},
+        {"_raop._tcp", "_ipps._tcp", "_https._tcp", "_androidtvremote2._tcp",
+            "_spotify-connect._tcp", "_companion-link._tcp"},
+        {"_printer._tcp", "_pdl-datastream._tcp", "_scanner._tcp", "_smartview._tcp",
+            "_home-assistant._tcp", "_esphomelib._tcp"}
+    };
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Listener> listeners = new ArrayList<>();
     private final ArrayDeque<NsdServiceInfo> pending = new ArrayDeque<>();
+    private final List<Lookup> active = new ArrayList<>();
+    private final Set<String> requested = new HashSet<>(), reported = new HashSet<>();
     private final NsdManager nsd;
     private final Network network;
-    private final LinkAddress phone;
+    private final HomeLink link;
     private final Consumer<DeviceInventory.Client> result;
     private final Consumer<String> done;
-    private NsdManager.ResolveListener resolving;
-    private boolean closed;
-    private int failures, requests;
+    private boolean started, closed, incomplete;
 
     ServiceDiscovery(NsdManager nsd, Network network, LinkAddress phone,
                      Consumer<DeviceInventory.Client> result, Consumer<String> done) {
         this.nsd = nsd;
         this.network = network;
-        this.phone = phone;
+        link = phone != null && phone.getAddress() instanceof Inet4Address
+            ? new HomeLink(phone.getAddress(), phone.getPrefixLength()) : null;
         this.result = result;
         this.done = done;
     }
 
     void start() {
-        if (Build.VERSION.SDK_INT < 33 || nsd == null) {
-            finish("Wi-Fi discovery requires Android 13 or later. Try CSV import.");
+        if (closed || started) return;
+        started = true;
+        if (Build.VERSION.SDK_INT < 33 || nsd == null || network == null || link == null) {
+            finish("mDNS unavailable.");
             return;
         }
-        main.postDelayed(() -> finish(failures > 0
-            ? "Some services could not be resolved. Results may be incomplete."
-            : "Discovery finished. Results show advertised addresses only."), 20_000);
-        for (String type : TYPES) {
-            Listener listener = new Listener();
+        main.postDelayed(() -> {
+            boolean partial = incomplete || !active.isEmpty() || !pending.isEmpty();
+            finish(partial ? "Some mDNS services could not be resolved." : "");
+        }, 25_000);
+        main.postDelayed(() -> browse(TYPES[1]), 8_000);
+        main.postDelayed(() -> browse(TYPES[2]), 16_000);
+        browse(TYPES[0]);
+    }
+
+    @RequiresApi(33) private void browse(String[] types) {
+        if (closed) return;
+        stopBrowsing();
+        for (String type : types) {
+            Listener listener = new Listener(type);
+            listeners.add(listener);
             try {
                 nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, network, main::post, listener);
-                listeners.add(listener);
+            } catch (SecurityException denied) {
+                listeners.remove(listener);
+                finish("mDNS needs local network access.");
+                return;
             } catch (RuntimeException unavailable) {
-                failures++;
+                listeners.remove(listener);
+                incomplete = true;
             }
         }
-        if (listeners.isEmpty()) finish("Discovery unavailable. Try CSV import.");
     }
 
     private final class Listener implements NsdManager.DiscoveryListener {
+        private final String type;
+        Listener(String type) { this.type = type; }
+
         @Override public void onDiscoveryStarted(String type) { }
-        @Override public void onDiscoveryStopped(String type) { }
+        @Override public void onDiscoveryStopped(String type) { listeners.remove(this); }
         @Override public void onStopDiscoveryFailed(String type, int code) { }
         @Override public void onStartDiscoveryFailed(String type, int code) {
-            failures++;
-            listeners.remove(this);
-            if (listeners.isEmpty()) finish("Discovery unavailable. Check local network access.");
+            if (listeners.remove(this)) incomplete = true;
         }
         @Override public void onServiceLost(NsdServiceInfo info) { /* Observations are snapshots. */ }
         @Override public void onServiceFound(NsdServiceInfo info) {
-            if (closed || requests >= DeviceInventory.LIMIT) return;
-            requests++;
+            if (Build.VERSION.SDK_INT < 33 || closed || !listeners.contains(this) || !onWifi(info)) return;
+            // Some implementations include addresses in the discovery event itself.
+            if (accept(info) || !reserve(requested, type, info.getServiceName())) return;
+            // A null network in a resolution request would search *all* connected networks.
+            if (info.getNetwork() == null) info.setNetwork(network);
             pending.add(info);
             resolveNext();
         }
     }
 
-    // One resolution at a time for compatibility with older NSD implementations.
-    @SuppressWarnings("deprecation") private void resolveNext() {
-        if (closed || resolving != null || pending.isEmpty()) return;
-        resolving = new NsdManager.ResolveListener() {
-            @Override public void onResolveFailed(NsdServiceInfo info, int code) {
-                main.post(() -> {
-                    if (closed || resolving != this) return;
-                    failures++;
-                    resolving = null;
-                    resolveNext();
-                });
+    static boolean reserve(Set<String> seen, String type, String name) {
+        return name != null && !name.trim().isEmpty() && seen.size() < DeviceInventory.LIMIT
+            && seen.add(type + "/" + name.toLowerCase(Locale.ROOT));
+    }
+
+    @RequiresApi(33) private boolean onWifi(NsdServiceInfo info) {
+        return info != null && (info.getNetwork() == null || network.equals(info.getNetwork()));
+    }
+
+    private void resolveNext() {
+        if (closed || Build.VERSION.SDK_INT < 33) return;
+        // API 33's resolver may only service one request at a time.
+        int limit = Build.VERSION.SDK_INT >= 34 ? 3 : 1;
+        while (!pending.isEmpty() && active.size() < limit) {
+            Lookup lookup = Build.VERSION.SDK_INT >= 34 ? new Updates() : new Single();
+            active.add(lookup);
+            main.postDelayed(lookup, 3_000);
+            try {
+                lookup.start(pending.remove());
+            } catch (RuntimeException unavailable) {
+                lookup.complete(false);
             }
-            @Override public void onServiceResolved(NsdServiceInfo info) {
-                main.post(() -> {
-                    if (closed || resolving != this) return;
-                    resolving = null;
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        for (InetAddress host : info.getHostAddresses()) accept(info, host);
-                    } else accept(info, info.getHost());
-                    resolveNext();
-                });
-            }
-        };
-        try {
-            nsd.resolveService(pending.remove(), resolving);
-        } catch (RuntimeException unsupported) {
-            failures++;
-            resolving = null;
-            main.post(this::resolveNext);
         }
     }
 
-    private void accept(NsdServiceInfo info, InetAddress host) {
-        if (Build.VERSION.SDK_INT < 33 || !(host instanceof Inet4Address)
-                || (info.getNetwork() != null && !info.getNetwork().equals(network))
-                || phone.getAddress().equals(host)
-                || !new IpPrefix(phone.getAddress(), phone.getPrefixLength()).contains(host)) return;
-        String label = info.getServiceName();
-        if (label == null || label.trim().isEmpty()) label = "Unnamed service";
-        try {
-            result.accept(new DeviceInventory.Client(label, host.getHostAddress(),
-                DeviceInventory.UNKNOWN, "", -1, false));
-        } catch (IllegalArgumentException malformed) {
-            failures++;
+    /** All events use the main executor. A stalled or late callback cannot own the queue. */
+    private abstract class Lookup implements Runnable {
+        abstract void start(NsdServiceInfo info);
+        abstract void cancel();
+        @Override public void run() { complete(false); }
+        void complete(boolean success) {
+            if (!active.remove(this)) return;
+            main.removeCallbacks(this);
+            cancel();
+            if (!success) incomplete = true;
+            main.post(ServiceDiscovery.this::resolveNext);
         }
+    }
+
+    @RequiresApi(34)
+    private final class Updates extends Lookup implements NsdManager.ServiceInfoCallback {
+        @Override void start(NsdServiceInfo info) {
+            nsd.registerServiceInfoCallback(info, main::post, this);
+        }
+        @Override public void onServiceUpdated(NsdServiceInfo info) {
+            // An IPv6-only update can precede the IPv4 result. Wait within the deadline.
+            if (active.contains(this) && onWifi(info) && accept(info)) complete(true);
+        }
+        @Override public void onServiceLost() { complete(false); }
+        @Override public void onServiceInfoCallbackRegistrationFailed(int code) { complete(false); }
+        @Override public void onServiceInfoCallbackUnregistered() { complete(false); }
+        @Override void cancel() {
+            try { nsd.unregisterServiceInfoCallback(this); }
+            catch (RuntimeException ignored) { /* Registration failed or already stopped. */ }
+        }
+    }
+
+    @RequiresApi(33)
+    private final class Single extends Lookup implements NsdManager.ResolveListener {
+        @Override @SuppressWarnings("deprecation") void start(NsdServiceInfo info) {
+            nsd.resolveService(info, main::post, this);
+        }
+        @Override public void onResolveFailed(NsdServiceInfo info, int code) { complete(false); }
+        @Override public void onServiceResolved(NsdServiceInfo info) {
+            if (active.contains(this)) complete(onWifi(info) && accept(info));
+        }
+        @Override void cancel() { /* Android 13 has no baseline cancellation API. Ignore late replies. */ }
+    }
+
+    @SuppressWarnings("deprecation") private boolean accept(NsdServiceInfo info) {
+        boolean found = false;
+        if (Build.VERSION.SDK_INT >= 34) {
+            for (InetAddress host : info.getHostAddresses()) found |= report(info.getServiceName(), host);
+        } else found = report(info.getServiceName(), info.getHost());
+        return found;
+    }
+
+    private boolean report(String name, InetAddress host) {
+        if (!link.containsPeer(host)) return false;
+        String ip = host.getHostAddress();
+        if (reported.size() < DeviceInventory.LIMIT && reported.add(ip)) {
+            result.accept(new DeviceInventory.Client(label(name), ip, DeviceInventory.UNKNOWN, "", -1, false));
+        }
+        return true;
+    }
+
+    static String label(String name) {
+        if (name == null || name.trim().isEmpty() || name.length() > 80
+                || name.matches("(?s).*[\\p{Cntrl}\\p{Cf}].*")) return "Unnamed service";
+        return name.trim();
     }
 
     private void finish(String message) {
@@ -131,18 +205,21 @@ final class ServiceDiscovery {
         done.accept(message);
     }
 
-    void stop() {
-        closed = true;
-        main.removeCallbacksAndMessages(null);
-        for (Listener listener : listeners) {
+    private void stopBrowsing() {
+        for (Listener listener : new ArrayList<>(listeners)) {
             try { nsd.stopServiceDiscovery(listener); }
             catch (RuntimeException ignored) { /* Listener already stopped. */ }
         }
-        if (Build.VERSION.SDK_INT >= 34 && resolving != null) {
-            try { nsd.stopServiceResolution(resolving); }
-            catch (RuntimeException ignored) { /* Resolution finished concurrently. */ }
-        }
         listeners.clear();
+    }
+
+    void stop() {
+        if (closed) return;
+        closed = true;
+        main.removeCallbacksAndMessages(null);
+        stopBrowsing();
+        for (Lookup lookup : new ArrayList<>(active)) lookup.cancel();
+        active.clear();
         pending.clear();
     }
 }

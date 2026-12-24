@@ -1,0 +1,101 @@
+package com.asva.wifisurvey;
+
+import static com.asva.wifisurvey.DeviceSightings.Source;
+import android.content.Context;
+import android.net.LinkAddress;
+import android.net.Network;
+import android.net.nsd.NsdManager;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/** Own all discovery callbacks and the temporary multicast lock for one foreground search. */
+final class DeviceDiscovery {
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final Context app;
+    private final BiConsumer<DeviceInventory.Client, Source> result;
+    private final Consumer<String> done;
+    private final ServiceDiscovery mdns;
+    private final SsdpDiscovery ssdp;
+    private final PingDiscovery ping;
+    private final EnumSet<Source> pending = EnumSet.of(Source.SSDP);
+    private final List<String> notices = new ArrayList<>();
+    private WifiManager.MulticastLock lock;
+    private boolean started, closed;
+
+    DeviceDiscovery(Context context, Network network, LinkAddress phone, boolean includePing,
+                    BiConsumer<DeviceInventory.Client, Source> result, Consumer<String> done) {
+        this.app = context.getApplicationContext();
+        this.result = result;
+        this.done = done;
+        mdns = Build.VERSION.SDK_INT < 33 ? null : new ServiceDiscovery(app.getSystemService(NsdManager.class),
+            network, phone, relay(Source.MDNS), notice -> complete(Source.MDNS, notice));
+        ssdp = new SsdpDiscovery(network, phone, relay(Source.SSDP), notice -> complete(Source.SSDP, notice));
+        ping = Build.VERSION.SDK_INT >= 29 && includePing
+                && new HomeLink(phone.getAddress(), phone.getPrefixLength()).canPing()
+            ? new PingDiscovery(network, phone, relay(Source.PING), notice -> complete(Source.PING, notice))
+            : null;
+        if (mdns != null) pending.add(Source.MDNS);
+        if (ping != null) pending.add(Source.PING);
+    }
+
+    private Consumer<DeviceInventory.Client> relay(Source source) {
+        return client -> {
+            if (!closed && pending.contains(source)) result.accept(client, source);
+        };
+    }
+
+    void start() {
+        if (started || closed) return;
+        started = true;
+        try {
+            WifiManager wifi = app.getSystemService(WifiManager.class);
+            if (wifi != null) {
+                lock = wifi.createMulticastLock("asva:device-discovery");
+                lock.setReferenceCounted(false);
+                lock.acquire();
+            }
+        } catch (RuntimeException unavailable) {
+            notices.add("Wi-Fi may filter service announcements.");
+        }
+        timer.postDelayed(() -> {
+            notices.add("Some checks timed out.");
+            finish();
+        }, 27_000);
+        if (mdns != null) mdns.start();
+        ssdp.start();
+        if (ping != null) ping.start();
+    }
+
+    private void complete(Source source, String notice) {
+        if (closed || !pending.remove(source)) return;
+        if (!notice.isEmpty()) notices.add(notice);
+        if (pending.isEmpty()) finish();
+    }
+
+    private void finish() {
+        if (closed) return;
+        stop();
+        done.accept(String.join(" ", notices));
+    }
+
+    void stop() {
+        if (closed) return;
+        closed = true;
+        timer.removeCallbacksAndMessages(null);
+        if (mdns != null) mdns.stop();
+        ssdp.stop();
+        if (ping != null) ping.stop();
+        if (lock != null) {
+            try { if (lock.isHeld()) lock.release(); }
+            catch (RuntimeException ignored) { /* Already released by the system. */ }
+            lock = null;
+        }
+    }
+}

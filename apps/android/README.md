@@ -81,8 +81,20 @@ remain separate. See the [method and synthetic example](../../docs/methods.rst).
 
 ## See your network
 
-Open **Devices** and use **Find devices on this Wi-Fi** on Android 13+.
-Tap an advertised device to save its access point. For silent clients, use
+Connect to your main modem’s Wi-Fi and open **Devices**. Use **Find
+devices on this Wi-Fi** on a network you manage. Keep the screen open for
+up to 25 seconds. The phone checks UPnP devices via SSDP, nearby advertised
+services via mDNS (Android 13+) and, by default on a private home subnet,
+a local ping check (Android 10+). Uncheck **Include a local ping check**
+before starting to use only discovery protocols. No internet speed tests
+or router sign-ins run during discovery.
+
+Each result lists how the device was seen. A ping-only result may have no
+name. The gateway appears separately. Tap a result to save an assignment.
+If nothing appears, try **Missing devices?**. Repeat on the Wavlink and
+each apartment Wi-Fi with a second device awake on the same connection.
+If the extender isolates clients, check its own client list. Unsaved results
+clear when you change networks or leave the screen. For silent clients, use
 **+ Device** or **Import CSV** with a router snapshot in the
 [synthetic example format](examples/router-clients.csv). **View network map**
 shows saved assignments with recent speed results. **Uplinks** controls

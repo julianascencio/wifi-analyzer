@@ -222,8 +222,53 @@ Its point comparisons assume the selected devices are on the intended path.
 The phone cannot identify the physical repeater, read its uplink quality or
 separate radio contention from an Internet bottleneck.
 
+.. _device-evidence:
+
+Local device discovery
+-----------------------------
+
+**Evidence and scope.** The app listens only while a user-initiated search
+is open. DNS-SD queries and UDP/ICMP sockets use the current Android Wi-Fi
+network. VPN, cellular and missing local IPv4 links disable the search.
+The app releases its temporary Wi-Fi multicast lock on completion, stop,
+leaving the screen or a network switch. Each method can fail independently.
+
+* **mDNS** on Android 13+ checks three batches of six service types for
+  casting, audio, printing, file sharing, home automation and web services.
+  A lookup has a three-second deadline. Android 14+ allows up to three
+  simultaneous lookups here. A service name is a self-reported label.
+* **SSDP** sends two local UPnP discovery requests, each with a 2.5-second
+  reply window. Only valid replies from on-link senders count. The app
+  does not open advertised URLs or connect to service ports.
+* **Ping** on Android 10+ is enabled by default for a private IPv4 Wi-Fi
+  link inside RFC 1918 ranges. A user can opt out before each search.
+  Send at most one echo per eligible address, restricted to the phone's
+  own /24 or narrower subnet. Exclude subnet boundaries and the phone
+  itself. Replies must match address, sequence and a per-search token.
+  TTL is one. A reply establishes only that the address responded.
+
+Results are grouped by IPv4 address, with the gateway shown separately
+and up to 256 other addresses. Multiple addresses can belong to one device.
+A new response never updates the saved inventory on its own. A discovery
+session does not establish access-point association, a full list of clients
+or physical presence. No device replies may also mean that isolation is
+enabled or that the peers are asleep.
+
+**Synthetic example.** With the phone at 192.0.2.10/24, a reply from the
+gateway at 192.0.2.1 and two service types reported at 192.0.2.20 count
+as one other address. These example addresses are reserved for documentation.
+Run the offline checks from the Android project directory.
+
+.. code-block:: bash
+
+    gradle :app:testDebugUnitTest --tests '*DeviceSightingsTest' --tests '*HomeLinkTest' \
+        --tests '*ServiceDiscoveryTest' --tests '*SsdpRepliesTest'
+
 Sources
 ------------
+* `Android network service discovery <https://developer.android.com/reference/android/net/nsd/NsdManager>`_
+* `Android network-bound sockets <https://developer.android.com/reference/android/net/Network>`_
+* `UPnP Device Architecture <https://openconnectivity.org/developer/specifications/upnp-resources/upnp/>`_
 * `Android ScanResult reference <https://developer.android.com/reference/android/net/wifi/ScanResult>`_
   defines the received-power level, frequency and monotonic observation timestamp.
 * `Android Wi-Fi scanning overview <https://developer.android.com/develop/connectivity/wifi/wifi-scan>`_
