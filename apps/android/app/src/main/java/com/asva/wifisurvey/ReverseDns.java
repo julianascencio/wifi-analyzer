@@ -6,7 +6,9 @@ import java.net.UnknownHostException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /** One IPv4 reverse question. Treat replies as self-reported local labels only. */
@@ -35,13 +37,16 @@ final class ReverseDns {
         } catch (UnknownHostException invalid) { return null; }
     }
 
-    static InetAddress localServer(HomeLink link, List<InetAddress> configured) {
-        if (link.canPing()) {
-            for (InetAddress ip : configured) {
-                if (link.containsPeer(ip) && ip.isSiteLocalAddress()) return ip;
-            }
+    /** Some routers answer for their own DHCP leases even if the phone uses external DNS. */
+    static Set<InetAddress> destinations(HomeLink link, List<InetAddress> configured, InetAddress gateway) {
+        Set<InetAddress> result = new LinkedHashSet<>();
+        if (!link.canPing()) return result;
+        for (InetAddress ip : configured) {
+            if (link.containsPeer(ip) && ip.isSiteLocalAddress()) result.add(ip);
+            if (result.size() == 2) break;
         }
-        return null;
+        if (link.containsPeer(gateway) && gateway.isSiteLocalAddress()) result.add(gateway);
+        return result;
     }
 
     ReverseDns(int id, InetAddress peer) {
@@ -85,7 +90,9 @@ final class ReverseDns {
                 int ttl = wire.getInt(), length = wire.getShort() & 65535;
                 if (length > wire.remaining()) return null;
                 int end = wire.position() + length;
-                if (owner.equalsIgnoreCase(record) && type == PTR && kind == IN && ttl != 0) {
+                // dnsmasq's default DHCP reply has TTL zero. Use it for this scan only.
+                // A zero-TTL mDNS record instead withdraws the advertised name.
+                if (owner.equalsIgnoreCase(record) && type == PTR && kind == IN && (fromDns || ttl != 0)) {
                     String host = name(wire);
                     if (wire.position() != end || host.length() > 80 || host.equalsIgnoreCase("localhost")
                             || host.toLowerCase(Locale.ROOT).endsWith(".in-addr.arpa")

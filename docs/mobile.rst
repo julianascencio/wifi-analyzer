@@ -252,6 +252,33 @@ Use this sequence to identify your devices.
    The Wavlink itself is assumed to connect to the modem. No router login,
    automatic uplink detection or per-client traffic monitoring is performed.
 
+**If the list contains numbered devices**, let the search finish first.
+The app checks for names from local DNS (including the private gateway)
+and multicast DNS automatically. A device may answer only ping. Latency
+and the last number of an address cannot reveal the brand or owner.
+
+* Without access to a router list, keep **Include a local ping check**
+  selected. After a successful scan, tap **Identify by reconnecting**.
+  Turn Wi-Fi off on just one device you control. Keep the scanning phone
+  and network equipment online. Tap **Scan while off**. Once prompted,
+  reconnect the other device, keep it awake and tap **Scan again**. A
+  single returning address is a possible match. Confirm it in the other
+  device's Wi-Fi settings and use **Name & save**. A missed ping or DHCP
+  change can give a misleading result. Reconnect your device even if you
+  cancel the comparison.
+* If you can access the router list, copy its names and IP addresses or
+  take a screenshot before discovery. Exclude credentials and other data.
+  After the scan tap **Match router names**. Paste the table or tap
+  **Screenshot** to select a cropped image. The bundled ML Kit Latin
+  text recognizer processes this image locally and sends usage and
+  performance metrics to Google. Check any extracted text, then tap
+  **Preview** and **Apply names**. A spelling or alignment error in a
+  screenshot can mislabel an address. Only matches to observed clients
+  are eligible. No image or pasted text is stored by the app. A short
+  trip to the screenshot picker keeps the session open. Unsaved matches
+  can be reused on the same connection until you leave Devices. The
+  saved inventory stays unchanged until you explicitly edit or save.
+
 **If the list is empty**, wake a known device and try a search with both
 phones or devices connected to the main modem. Avoid guest Wi-Fi and VPN.
 Save the results you need before changing networks. Repeat beside the
@@ -369,6 +396,11 @@ Physical-device acceptance checklist
   medians. Test distinct apartments. Reopen, export, cancel export and reset.
 * Scan at two positions, test throttling and check that Python imports the
   fresh observations. Confirm resetting one dataset leaves the other intact.
+* Try a known DHCP name, a multicast-only name and an unnamed device.
+  With one device disconnected and reconnected, confirm the proposed IP.
+  Repeat with two devices and check that ambiguity is reported. Use a
+  cropped, synthetic list screenshot and check that you can edit the
+  extracted rows. Reject the preview and verify nothing was saved.
 * Compare the Wi-Fi profile with Android settings and the router while
   moving between radios. Verify that revoking permission hides identifiers.
   Compare resolved names against a client list, including a device with no

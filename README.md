@@ -52,6 +52,8 @@ manual assumption. It cannot see the repeater's upstream connection.
   details** to inspect your radio, link rates and network configuration.
   Tap a result for local names, advertised services, device information
   and response time where available. Gateway replies appear separately.
+  For an unnamed client, try **Identify by reconnecting** or review
+  names from a pasted router list or a screenshot of that list.
   Sleeping or isolated clients can be invisible. Verify saved names and
   uplinks against the router and extender client lists.
 * **Wi-Fi map** displays per-radio heatmaps and an arrow toward stronger

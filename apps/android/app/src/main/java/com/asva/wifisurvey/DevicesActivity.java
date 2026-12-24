@@ -43,6 +43,8 @@ import java.net.Inet4Address;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -74,7 +76,12 @@ public final class DevicesActivity extends Activity {
     private LinkAddress phone;
     private SharedPreferences prefs;
     private LinearLayout results, sightings, peers;
-    private TextView peerCount;
+    private TextView peerCount, nameCount;
+    private Button identify, matchNames;
+    private RouterNameDialog routerNames;
+    private final Map<String, String> matches = new LinkedHashMap<>();
+    private ReconnectFlow reconnect;
+    private boolean comparedPing;
     private final Map<String, LinearLayout> displayed = new LinkedHashMap<>();
     private TextView detail, status, route, ssid, signal;
     private Button connectionButton, gatewayButton;
@@ -148,7 +155,7 @@ public final class DevicesActivity extends Activity {
         browse.setTextColor(WHITE);
         browse.setBackground(round(GREEN));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(25);
+        progress.setMax(27);
         progress.setVisibility(View.GONE);
         page.addView(progress);
         status = text(page, "", 14, GREEN, true);
@@ -157,7 +164,25 @@ public final class DevicesActivity extends Activity {
         sightings = column();
         page.addView(sightings);
         peerCount = text(sightings, "", 18, INK, true);
-        text(sightings, "Tap a device for details or to give it a name.", 13, MUTED, false);
+        nameCount = text(sightings, "", 13, MUTED, false);
+        routerNames = new RouterNameDialog(this, this::applyMatches);
+        reconnect = new ReconnectFlow(this, this::toggle, this::review);
+        LinearLayout naming = row(sightings);
+        identify = action(naming, "Identify by reconnecting", () -> {
+            checkNetwork();
+            if (completed && comparedPing && ping.isChecked()) reconnect.begin(addresses(true));
+        });
+        matchNames = action(naming, "Match router names", () -> {
+            checkNetwork();
+            if (discovery == null) routerNames.begin(addresses(false));
+        });
+        for (Button b : new Button[]{identify, matchNames}) {
+            expand(b);
+            b.setTextSize(13);
+            b.setBackground(round(0xffdeefe9));
+        }
+        ((LinearLayout.LayoutParams) matchNames.getLayoutParams()).leftMargin = dp(6);
+        naming.setPadding(0, dp(7), 0, dp(4));
         peers = column();
         sightings.addView(peers);
         LinearLayout tools = row(page);
@@ -185,6 +210,8 @@ public final class DevicesActivity extends Activity {
                 + "2. Repeat while connected to the Wavlink, then each apartment extender. "
                 + "A separate subnet or client isolation can hide devices. Save any results before switching Wi-Fi.\n\n"
                 + "3. Check the connected clients list on the modem and each extender. "
+                + "Copy the names and IPs first, then scan and use Match router names. "
+                + "If you have no list, use Identify by reconnecting for a device you control. "
                 + "Import a router CSV to include devices that ignore discovery. "
                 + "This app cannot see which extender serves a device from its IP alone.")
             .setNeutralButton("Wi-Fi settings", (d, w) -> {
@@ -223,7 +250,12 @@ public final class DevicesActivity extends Activity {
         ssid.setText(null);
         signal.setText(null);
         main.removeCallbacks(refresh);
-        if (discovery != null || completed || !observed.isEmpty()) {
+        reconnect.reset();
+        if (!routerNames.picking()) {
+            routerNames.reset();
+            matches.clear();
+        }
+        if (!routerNames.picking() && (discovery != null || completed || !observed.isEmpty())) {
             observed.clear();
             completed = false;
             stop("Unsaved discovery results cleared.");
@@ -255,6 +287,9 @@ public final class DevicesActivity extends Activity {
         if (!Objects.equals(network, active) || !Objects.equals(phone, address)
                 || !Objects.equals(gateway, nextGateway)) {
             closeInspector();
+            routerNames.reset();
+            reconnect.reset();
+            matches.clear();
             network = active;
             phone = address;
             gateway = nextGateway;
@@ -285,6 +320,8 @@ public final class DevicesActivity extends Activity {
         browse.setEnabled(available || discovery != null);
         browse.setAlpha(browse.isEnabled() ? 1f : .5f);
         ping.setEnabled(discovery == null && link != null && link.canPing());
+        identify.setEnabled(ping.isChecked() && ping.isEnabled());
+        identify.setAlpha(identify.isEnabled() ? 1f : .45f);
         int count = link == null ? 0 : link.count();
         String description;
         if (!available) description = "Discovery needs a local IPv4 Wi-Fi network. Turn off VPN and retry.";
@@ -308,6 +345,7 @@ public final class DevicesActivity extends Activity {
 
     private void toggle() {
         if (discovery != null) {
+            reconnect.reset();
             stop("Stopped. Showing replies received so far.");
             return;
         }
@@ -330,12 +368,14 @@ public final class DevicesActivity extends Activity {
         checkNetwork();
         if (discovery == null) return;
         completed = true;
+        comparedPing = discovery.pingComplete();
         String summary = observed.size() == 0
             ? "No other devices replied. Try the main modem’s Wi-Fi. Guest or extender isolation can hide devices."
             : observed.size() == 1 ? "One other address replied." : observed.size() + " other addresses replied.";
         if (!notice.isEmpty()) summary += "\n" + notice;
         if (observed.size() >= LIMIT) summary += "\nShowing the first 256 addresses.";
         stop(summary);
+        reconnect.finish(addresses(true), comparedPing);
     }
 
     private void stop(String message) {
@@ -372,6 +412,51 @@ public final class DevicesActivity extends Activity {
         gatewayResult.setText(getString(R.string.devices_gateway, evidence + extra));
         sightings.setVisibility(observed.size() == 0 ? View.GONE : View.VISIBLE);
         peerCount.setText(getString(R.string.devices_seen, observed.size()));
+        int named = 0;
+        boolean pinged = false;
+        for (DeviceSightings.Seen peer : observed.values()) {
+            String ip = peer.client.ip;
+            Client known = saved.clients.get(ip);
+            if (peer.named() || matches.containsKey(ip)
+                    || (known != null && !known.label.equals("Unnamed device"))) named++;
+            pinged |= peer.pinged();
+        }
+        nameCount.setText(getString(discovery != null ? R.string.devices_naming : R.string.devices_named,
+            named, observed.size()));
+        identify.setVisibility(completed && comparedPing && pinged ? View.VISIBLE : View.GONE);
+        matchNames.setVisibility(discovery == null ? View.VISIBLE : View.GONE);
+    }
+
+    private Set<String> addresses(boolean pingOnly) {
+        Set<String> ips = new LinkedHashSet<>();
+        for (DeviceSightings.Seen peer : observed.values()) {
+            if (!pingOnly || peer.pinged()) ips.add(peer.client.ip);
+        }
+        return ips;
+    }
+
+    private void applyMatches(Map<String, String> labels) {
+        checkNetwork();
+        if (!started || discovery != null) return;
+        for (Map.Entry<String, String> label : labels.entrySet()) {
+            if (observed.get(label.getKey()) != null) matches.put(label.getKey(), label.getValue());
+        }
+        render();
+    }
+
+    private boolean useMatch(DeviceSightings.Seen peer, Client known) {
+        return !peer.named() && matches.containsKey(peer.client.ip)
+            && (known == null || known.imported || known.label.equals("Unnamed device"));
+    }
+
+    private void review(String ip) {
+        checkNetwork();
+        DeviceSightings.Seen peer = observed.get(ip);
+        if (!readable || peer == null) return;
+        Client entry = saved.clients.get(ip);
+        if (entry != null) edit(entry, true);
+        else if (useMatch(peer, null)) edit(new Client(matches.get(ip), ip, UNKNOWN, "", -1, false), false);
+        else edit(peer.client, false);
     }
 
     private void render() {
@@ -398,10 +483,11 @@ public final class DevicesActivity extends Activity {
             DeviceSightings.Seen peer = observed.get(device.ip);
             Client known = saved.clients.get(device.ip);
             LinearLayout header = row(card);
-            expand(text(header, peer.title(known), 17, INK, true));
+            boolean matched = useMatch(peer, known);
+            expand(text(header, matched ? matches.get(device.ip) : peer.title(known), 17, INK, true));
             if (!peer.latency().isEmpty()) text(header, peer.latency(), 14, GREEN, true);
             text(card, device.ip + "  ·  " + evidence, 14, MUTED, false);
-            text(card, peer.subtitle(known), 13, GREEN, false);
+            text(card, matched ? "Router list · verify IP" : peer.subtitle(known), 13, GREEN, false);
             card.setOnClickListener(v -> showPeer(device.ip, false));
         } else {
             text(card, device.label, 17, INK, true);
@@ -473,13 +559,7 @@ public final class DevicesActivity extends Activity {
         String action = !readable || isGateway ? null
             : saved.clients.containsKey(ip) ? "Edit saved" : "Name & save";
         inspector = new DeviceInspector(this, isGateway ? "Gateway details" : "Device details",
-            ip, isGateway ? "Done" : "Close", action, () -> {
-                DeviceSightings.Seen peer = observed.get(ip);
-                if (peer == null) return;
-                Client entry = saved.clients.get(ip);
-                if (entry != null) edit(entry, true);
-                else edit(peer.client, false);
-            });
+            ip, isGateway ? "Done" : "Close", action, () -> review(ip));
         inspector.open();
         refreshInspector();
     }
@@ -500,7 +580,8 @@ public final class DevicesActivity extends Activity {
         Map<String, String> facts = new LinkedHashMap<>();
         if (peer != null) {
             facts.putAll(peer.facts());
-            if (!peer.named()) facts.put("Name", "No name shared");
+            if (!peer.named()) facts.put("Device name", "No name shared");
+            if (matches.containsKey(ip)) facts.put("Router list", matches.get(ip));
             facts.put("First seen", CLOCK.format(Instant.ofEpochMilli(peer.firstSeen)));
             facts.put("Last seen", CLOCK.format(Instant.ofEpochMilli(peer.lastSeen)));
         } else {
@@ -508,7 +589,7 @@ public final class DevicesActivity extends Activity {
             facts.put("Source", "Android default route");
             facts.put("Discovery", "No reply recorded");
         }
-        sections.put(router ? "Default gateway" : peer.title(entry), facts);
+        sections.put(router ? "Default gateway" : useMatch(peer, entry) ? matches.get(ip) : peer.title(entry), facts);
         if (entry != null) {
             Map<String, String> match = new LinkedHashMap<>();
             match.put(entry.imported ? "Router name" : "Saved name", entry.label);
@@ -519,11 +600,13 @@ public final class DevicesActivity extends Activity {
         }
         String note;
         if (router) note = "A gateway can serve several repeaters. Its address alone cannot identify the access point.";
+        else if (matches.containsKey(ip)) note = "The router list matches this IP address. Verify it before saving. "
+            + "A router can give the same address to a different device.";
         else if (!peer.named()) note = "Numbered labels come from the IP address. Ping measures response time and "
             + "does not report a name, signal, speed or model. Check the router’s client list to identify it.";
         else note = "Names and services are reported locally. The phone cannot measure another device’s Wi-Fi "
             + "signal or determine its extender from an IP address.";
-        if (entry != null) note += " An IP can change hands. Verify this saved match.";
+        if (entry != null && !matches.containsKey(ip)) note += " An IP can change hands. Verify this saved match.";
         inspector.update(sections, note);
     }
 
@@ -657,6 +740,11 @@ public final class DevicesActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == RouterNameDialog.PICK) {
+            checkNetwork();
+            routerNames.selected(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (request != CSV || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         new Thread(() -> {
@@ -700,6 +788,9 @@ public final class DevicesActivity extends Activity {
                 saved = new DeviceInventory();
                 readable = true;
                 observed.clear();
+                matches.clear();
+                reconnect.reset();
+                routerNames.reset();
                 completed = false;
                 stop("Inventory cleared.");
             }).setNegativeButton("Cancel", null).show();

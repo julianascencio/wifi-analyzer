@@ -94,6 +94,7 @@ final class DeviceSightings {
         }
 
         boolean named() { return priority >= 4; }
+        boolean pinged() { return sources.contains(Source.PING); }
 
         String title(DeviceInventory.Client saved) {
             if (named()) return client.label;

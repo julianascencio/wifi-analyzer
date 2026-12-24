@@ -32,7 +32,7 @@ final class DeviceDiscovery {
     private final EnumSet<Source> pending = EnumSet.of(Source.SSDP);
     private final List<String> notices = new ArrayList<>();
     private WifiManager.MulticastLock lock;
-    private boolean started, closed;
+    private boolean started, closed, pingComplete;
 
     DeviceDiscovery(Context context, Network network, LinkAddress phone, boolean includePing,
                     BiConsumer<DeviceInventory.Client, Source> result, Consumer<String> done) {
@@ -66,7 +66,7 @@ final class DeviceDiscovery {
             result.accept(client, source);
             if (!closed) {
                 names.lookup(client.ip);
-                drainUntil = SystemClock.elapsedRealtime() + 1350;
+                drainUntil = SystemClock.elapsedRealtime() + 1900;
             }
         };
     }
@@ -93,8 +93,11 @@ final class DeviceDiscovery {
         if (ping != null) ping.start();
     }
 
+    boolean pingComplete() { return pingComplete; }
+
     private void complete(Source source, String notice) {
         if (closed || !pending.remove(source)) return;
+        if (source == Source.PING && notice.isEmpty()) pingComplete = true;
         if (!notice.isEmpty()) notices.add(notice);
         if (pending.isEmpty()) {
             long drain = drainUntil - SystemClock.elapsedRealtime();
@@ -105,6 +108,7 @@ final class DeviceDiscovery {
 
     private void finish() {
         if (closed) return;
+        if (names.unavailable()) notices.add("Local name lookup unavailable.");
         stop();
         done.accept(String.join(" ", notices));
     }

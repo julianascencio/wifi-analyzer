@@ -104,10 +104,27 @@ available. Use **Name & save** to add your own label or **Import CSV** to
 match a router snapshot by address. Addresses change hands. Verify any
 match before treating it as the same client.
 
+After the scan, the count shows how many clients have labels. The app
+checks private on-link DNS, the local gateway and multicast announcements
+automatically. Two options can help with remaining numbered devices.
+
+* **Identify by reconnecting** works without a router login. Leave this
+  phone and the Wi-Fi equipment connected. Turn off Wi-Fi on one other
+  device you control. Choose **Scan while off**. Reconnect that device,
+  keep it awake and choose **Scan again**. If exactly one address stopped
+  replying and came back, check it on the device before saving a label.
+* **Match router names** accepts a pasted list or an image of the modem's
+  or extender's clients. Copy the text or take the screenshot before
+  starting discovery. Include names and IPs only. Check the extracted
+  text, tap **Preview** and confirm the suggested pairs. ML Kit reads the
+  selected image locally and sends usage and performance metrics to Google.
+  Use **Name & save** to keep an individual label.
+
 If nothing appears, try **Missing devices?**. Repeat on the Wavlink and
 each apartment Wi-Fi with a second device awake on the same connection.
 If the extender isolates clients, check its own client list. Unsaved results
-clear when you change networks or leave the screen. For silent clients, use
+clear when you change networks or leave the screen, except for a short
+round trip through the screenshot picker. For silent clients, use
 **+ Device** or **Import CSV** with a router snapshot in the
 [synthetic example format](examples/router-clients.csv). **View network map**
 shows saved assignments with recent speed results. **Uplinks** controls

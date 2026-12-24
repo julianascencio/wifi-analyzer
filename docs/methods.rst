@@ -253,13 +253,37 @@ leaving the screen or a network switch. Each method can fail independently.
   The displayed round trip uses the elapsed clock around one matching
   request and reply. It includes local processing and scheduling delays.
 * **Local names** enrich up to 64 previously observed private addresses
-  per search. The phone sends a nonrecursive PTR question to the first
-  configured private DNS server on its own link, when available, and a
-  single multicast DNS question for that address. The response window is
-  1.2 s. The app checks the sender, question, identifier and record owner.
-  It never falls back to public DNS. The router controls its own DNS policy.
-  A name can be absent, incorrect or outdated. A lookup never creates a
-  new device or advances its last-seen timestamp.
+  per search. A nonrecursive PTR question goes to up to two configured
+  private IPv4 DNS servers on the link and the private IPv4 default gateway,
+  deduplicated. This lets a gateway answer for its own leases even if the
+  configured DNS is external. There is no public resolver fallback.
+  The router controls its own DNS policy. Responses must match the sender,
+  question, identifier and record owner within 1.8 s. An ordinary DNS
+  answer with a zero TTL is usable in the current lookup only, as with
+  dnsmasq's default DHCP names. No DNS answer is cached for a future scan.
+* **Multicast names** use a Wi-Fi multicast socket when available, with
+  one-shot queries as a fallback. Only a previously observed sender's
+  own IPv4 address record or corresponding reverse name can contribute
+  a multicast hostname. Standard multicast announcements can have a zero
+  identifier and no question. TTL zero withdraws an mDNS record and cannot
+  supply a name. A lookup never creates a client or changes its last-seen
+  time. Names can be absent, incorrect or outdated.
+
+**Identifying unnamed clients.** Let B, D and R be sets of responding
+client addresses from completed ping checks before disconnecting a known
+device, while it is disconnected and after reconnecting it. Only a single
+member of the intersection of (B minus D) with R is proposed for review.
+The gateway and service-only replies are excluded. Sleep, dropped packets
+and reassigned addresses confound this check. A network change cancels it.
+
+**Router list matching.** A user may paste client rows or choose one image
+for on-device text recognition. Bounding boxes group horizontally separate
+cells by vertical alignment. The result is editable. English and Spanish
+column labels, common delimited lists and DHCP lease rows are supported.
+Only an exact IPv4 match to an observed client is shown in the preview.
+Conflicting names and placeholders are skipped. A reviewed label is an
+address hint, subordinate to live names and manual labels. It does not
+create a discovery response or silently overwrite the stored inventory.
 
 **Connection evidence.** The current phone profile combines Android
 Wi-Fi information for the selected network with its link properties.
@@ -281,19 +305,33 @@ enabled or that the peers are asleep.
 **Synthetic example.** With the phone at 192.0.2.10/24, a reply from the
 gateway at 192.0.2.1 and two service types reported at 192.0.2.20 count
 as one other address. These example addresses are reserved for documentation.
+If 192.0.2.20 alone stops replying and returns, confirm it on the target
+device. For a simulated router list, paste the following after a matching
+synthetic observation. The unseen address will be excluded.
+
+.. code-block:: text
+
+    Nombre del dispositivo,Dirección IP
+    Office printer,192.0.2.20
+    Lounge screen,192.0.2.30
+
 Run the offline checks from the Android project directory.
 
 .. code-block:: bash
 
     gradle :app:testDebugUnitTest --tests '*DeviceSightingsTest' --tests '*HomeLinkTest' \
         --tests '*ServiceDiscoveryTest' --tests '*SsdpRepliesTest' \
-        --tests '*ConnectionDetailsTest' --tests '*PeerDetailsTest' --tests '*ReverseDnsTest'
+        --tests '*ConnectionDetailsTest' --tests '*PeerDetailsTest' --tests '*ReverseDnsTest' \
+        --tests '*MdnsNameTest' --tests '*RouterNamesTest' --tests '*OcrTableTest' \
+        --tests '*ReconnectCheckTest'
 
 Sources
 ------------
 * `Android Wi-Fi connection information <https://developer.android.com/reference/android/net/wifi/WifiInfo>`_
 * `DNS PTR and compression <https://www.rfc-editor.org/rfc/rfc1035>`_
-* `Multicast DNS one-shot queries <https://www.rfc-editor.org/rfc/rfc6762#section-5.1>`_
+* `Multicast DNS queries and announcements <https://www.rfc-editor.org/rfc/rfc6762>`_
+* `dnsmasq local TTL and lease replies <https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html>`_
+* `ML Kit text recognition <https://developers.google.com/ml-kit/vision/text-recognition/v2/android>`_
 * `Android network service discovery <https://developer.android.com/reference/android/net/nsd/NsdManager>`_
 * `Android network-bound sockets <https://developer.android.com/reference/android/net/Network>`_
 * `UPnP Device Architecture <https://openconnectivity.org/developer/specifications/upnp-resources/upnp/>`_

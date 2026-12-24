@@ -45,7 +45,7 @@ public class ReverseDnsTest {
         return dns.reply(new DatagramPacket(payload, payload.length, router, ReverseDns.DNS), router);
     }
 
-    @Test public void acceptsOnlyLocalPrivateAddressesAndConfiguredOnLinkDns() {
+    @Test public void acceptsOnlyLocalPrivateAddressesForLookups() {
         assertEquals(peer, ReverseDns.peer(link, "10.4.6.81"));
         for (String bad : Arrays.asList(null, "10.4.6.90", "10.4.6.64", "10.4.6.127", "10.4.6.1",
                 "10.4.6.256", "10.4.6.081", "name.home", "10.4.6.81.home", "::1", "192.0.2.1")) {
@@ -53,11 +53,20 @@ public class ReverseDnsTest {
         }
         HomeLink outside = new HomeLink(ip(192, 0, 2, 10), 24);
         assertNull(ReverseDns.peer(outside, "192.0.2.11"));
-        assertNull(ReverseDns.localServer(outside, Collections.singletonList(ip(192, 0, 2, 1))));
-        assertNull(ReverseDns.localServer(link, Collections.emptyList()));
-        assertNull(ReverseDns.localServer(link, Arrays.asList(ip(10, 4, 6, 63), ip(192, 0, 2, 1))));
-        assertEquals(router, ReverseDns.localServer(link,
-            Arrays.asList(ip(192, 0, 2, 1), ip(10, 4, 6, 63), router, peer)));
+        assertTrue(ReverseDns.destinations(outside, Collections.emptyList(), ip(192, 0, 2, 1)).isEmpty());
+        assertTrue(ReverseDns.destinations(link, Collections.emptyList(), null).isEmpty());
+        assertTrue(ReverseDns.destinations(link, Arrays.asList(ip(10, 4, 6, 63), ip(192, 0, 2, 1)), null).isEmpty());
+    }
+
+    @Test public void localLeaseFallbackIsOnLinkBoundedAndDeduplicated() {
+        InetAddress one = ip(10, 4, 6, 72), two = ip(10, 4, 6, 73);
+        InetAddress outside = ip(192, 0, 2, 11);
+        assertEquals(java.util.Set.of(router), ReverseDns.destinations(link, Arrays.asList(outside), router));
+        assertEquals(java.util.Set.of(router, one), ReverseDns.destinations(link, Arrays.asList(one, router), router));
+        assertEquals(java.util.Set.of(router, one, two),
+            ReverseDns.destinations(link, Arrays.asList(outside, one, one, two, peer), router));
+        assertTrue(ReverseDns.destinations(link, Collections.emptyList(), outside).isEmpty());
+        assertTrue(ReverseDns.destinations(link, Collections.emptyList(), ip(10, 4, 6, 63)).isEmpty());
     }
 
     @Test public void nonRecursiveQuestionAndSourceBoundReplies() {
@@ -85,11 +94,21 @@ public class ReverseDnsTest {
         assertNull(dns.reply(new DatagramPacket(mdns, mdns.length, peer, 9000), router));
     }
 
+    @Test public void acceptsFreshNonCacheableRouterLeaseButIgnoresMulticastGoodbye() {
+        byte[] response = answer("family-printer.lan");
+        ByteBuffer.wrap(response).putInt(dns.question().length + 6, 0);
+        assertEquals("family-printer.lan", read(response));
+        assertNull(dns.reply(new DatagramPacket(response, response.length, peer, ReverseDns.MDNS), null));
+        assertNull(dns.reply(new DatagramPacket(response, response.length, peer, ReverseDns.DNS), router));
+        assertNull(new ReverseDns(5678, peer).reply(
+            new DatagramPacket(response, response.length, router, ReverseDns.DNS), router));
+    }
+
     @Test public void ignoresStaleMismatchedAndTruncatedAnswers() {
         byte[] response = answer("laptop.home");
         int start = dns.question().length;
         for (int i = 0; i < response.length; i++) assertNull(read(Arrays.copyOf(response, i)));
-        for (int i : new int[]{0, 13, start - 1, start + 3, start + 5, start + 9, start + 11}) {
+        for (int i : new int[]{0, 13, start - 1, start + 3, start + 5, start + 11}) {
             byte[] changed = response.clone();
             changed[i] = 0;
             assertNull(read(changed));
