@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wi-Fi Analyzer</string>
+    <string name="three_runs">3 runs</string>
+    <string name="download_budget">"   ·   Wi-Fi only   ·   Cloudflare ≤ %1$d MB"</string>
+    <string name="last_download">%1$s   /   LAST DOWNLOAD</string>
+    <string name="download_rate">%1$s Mbps</string>
+    <string name="signal_intro">Wi-Fi Survey • ASVA\n\nEnter a position in metres from a fixed origin on your plan. Stay still during each scan. Position is manual.\n\nAndroid requires precise location permission and system Location for Wi-Fi scanning. This survey collects no GPS and works offline. Only manual speed tests use the Internet. AP identifiers are salted pseudonyms. SSID names are never stored. CSV files can reveal sensitive positions.\n</string>
+    <string name="survey_first">Record a scan first.</string>
+    <string name="survey_delete_failed">Could not delete survey.</string>
+    <string name="survey_deleted">Stored measurements deleted. New AP pseudonyms will be used.</string>
+    <string name="survey_ready">Ready. Android normally permits four foreground scans per two minutes. Existing observations survive closing the app.</string>
+    <string name="survey_permissions">Grant precise location, then tap Record again. System Location must also be enabled.</string>
+    <string name="survey_coordinates">Enter a floor and finite X/Y coordinates in metres.</string>
+    <string name="survey_scanning">Scanning. Stay at this position…</string>
+    <string name="survey_saved">CSV exported. On your computer run wifi-analyzer report wifi-survey.csv</string>
+    <string name="survey_export_failed">Export failed. Try another location.</string>
+</resources>

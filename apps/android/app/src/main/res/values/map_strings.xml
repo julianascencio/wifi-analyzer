@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walk_menu">%1$s  ▾</string>
+    <string name="show_cloud">3D</string>
+    <string name="show_plan">2D</string>
+    <string name="empty_layers">Radio layers</string>
+    <string name="radio_layer">%1$s · Layers (%2$d) ▾</string>
+    <string name="manual_help">Tap your position on the grid, then tap Scan here.</string>
+    <string name="cloud_help">Drag to rotate. Switch to 2D for a signal trend.</string>
+    <string name="geometry_only">Camera points only. No Wi-Fi readings in this scan.</string>
+    <string name="locate">Locate phone</string>
+    <string name="stop_locate">Stop locating</string>
+    <string name="spot_progress">%1$d of 3 reference spots · Scan at least 1 m apart where 3 or more radios are visible.</string>
+    <string name="spot_ready">Reference spots · %1$d  /  Locate phone uses a fresh scan.</string>
+    <string name="locate_fix">%1$s · X %2$.1f  Y %3$.1f m</string>
+    <string name="scan_cooldown">Android may limit scans to four in two minutes. Wait before retrying.</string>
+    <string name="repeat_scans">Repeat every 35 s</string>
+    <string name="walk_intro">Tap your start or use (0, 0). Walk in straight lines and mark each turn.</string>
+    <string name="walk_again">Set your start or continue from the crosshair.</string>
+    <string name="walk_active">Walk straight. Tap the map where you stop or turn.</string>
+    <string name="walk_stopped">Tap where recording stopped, or discard this leg.</string>
+    <string name="walk_confirm">Save leg to keep walking from here, or finish to save and stop.</string>
+    <string name="walk_empty">No readings. Discard this leg and check Wi-Fi and Location.</string>
+    <string name="walk_tips">The graph checks your connection every second. Start walk requests nearby scans every 35 s. Keep the map open. Use Snapshot to calibrate Locate phone.</string>
+    <string name="snapshot_tips">Scan here saves nearby radios. Mark signal saves your connected radio. Use separate maps for each floor.</string>
+</resources>
