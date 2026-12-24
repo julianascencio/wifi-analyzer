@@ -421,8 +421,8 @@ public final class DevicesActivity extends Activity {
                     || (known != null && !known.label.equals("Unnamed device"))) named++;
             pinged |= peer.pinged();
         }
-        nameCount.setText(getString(discovery != null ? R.string.devices_naming : R.string.devices_named,
-            named, observed.size()));
+        int names = discovery != null ? R.plurals.devices_naming : R.plurals.devices_named;
+        nameCount.setText(getResources().getQuantityString(names, named, named, observed.size()));
         identify.setVisibility(completed && comparedPing && pinged ? View.VISIBLE : View.GONE);
         matchNames.setVisibility(discovery == null ? View.VISIBLE : View.GONE);
     }

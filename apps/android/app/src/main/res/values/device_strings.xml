@@ -2,8 +2,14 @@
 <resources>
     <string name="devices_ping">Include a local ping check</string>
     <string name="devices_seen">Seen this session  ·  %1$d</string>
-    <string name="devices_named">%1$d of %2$d have names · Tap a device for details</string>
-    <string name="devices_naming">%1$d of %2$d have names · Checking local names…</string>
+    <plurals name="devices_named">
+        <item quantity="one">%1$d of %2$d has a name · Tap a device for details</item>
+        <item quantity="other">%1$d of %2$d have names · Tap a device for details</item>
+    </plurals>
+    <plurals name="devices_naming">
+        <item quantity="one">%1$d of %2$d has a name · Checking local names…</item>
+        <item quantity="other">%1$d of %2$d have names · Checking local names…</item>
+    </plurals>
     <string name="devices_gateway">Gateway replied · %1$s</string>
     <string name="devices_redacted">Access point names remain hidden. You can still find devices.</string>
     <string name="devices_settings">Open Wi-Fi settings on your phone.</string>
