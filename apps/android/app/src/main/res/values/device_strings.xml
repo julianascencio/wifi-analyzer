@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devices_ping">Include a local ping check</string>
+    <string name="devices_seen">Seen this session  ·  %1$d</string>
+    <plurals name="devices_named">
+        <item quantity="one">%1$d of %2$d has a name · Tap a device for details</item>
+        <item quantity="other">%1$d of %2$d have names · Tap a device for details</item>
+    </plurals>
+    <plurals name="devices_naming">
+        <item quantity="one">%1$d of %2$d has a name · Checking local names…</item>
+        <item quantity="other">%1$d of %2$d have names · Checking local names…</item>
+    </plurals>
+    <string name="devices_gateway">Gateway replied · %1$s</string>
+    <string name="devices_redacted">Access point names remain hidden. You can still find devices.</string>
+    <string name="devices_settings">Open Wi-Fi settings on your phone.</string>
+    <string name="devices_stop">Stop discovery</string>
+    <string name="devices_listening">Looking for devices and local names…</string>
+    <string name="devices_find">Find devices on this Wi-Fi</string>
+    <string name="devices_picker">No file picker available.</string>
+    <string name="devices_size">Cannot read file. Maximum 256 KB.</string>
+    <string name="devices_corrupt">Cannot load saved devices. Clear inventory to start again.</string>
+</resources>

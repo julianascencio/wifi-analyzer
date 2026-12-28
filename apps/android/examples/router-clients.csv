@@ -1,0 +1,5 @@
+name,ip,via,vendor,mbps
+Example office PC,192.0.2.10,Main modem,,
+Example speaker,192.0.2.11,Wavlink,,
+Example TV,192.0.2.12,Apartment 1,Example brand,16.5
+Example phone,192.0.2.13,Unknown,,

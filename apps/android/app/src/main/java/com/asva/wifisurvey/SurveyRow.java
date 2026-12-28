@@ -25,11 +25,16 @@ public final class SurveyRow {
 
     public static String csv(String time, String floor, double x, double y,
                              String ap, int frequency, int rssi) {
+        return csv(time, floor, x, y, ap, frequency, rssi, "android-wifi-scan-v1");
+    }
+
+    static String csv(String time, String floor, double x, double y,
+                      String ap, int frequency, int rssi, String source) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || floor.trim().isEmpty()
                 || rssi >= 0 || rssi < -127 || frequency < 2300 || frequency > 7125) {
             throw new IllegalArgumentException("Invalid survey observation");
         }
         return "1," + quoted(time) + "," + quoted(floor) + "," + x + "," + y + ","
-            + quoted(ap) + "," + frequency + "," + rssi + ",measured,android-wifi-scan-v1\n";
+            + quoted(ap) + "," + frequency + "," + rssi + ",measured," + source + "\n";
     }
 }
